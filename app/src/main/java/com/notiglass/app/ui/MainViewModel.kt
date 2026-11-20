@@ -1,0 +1,127 @@
+package com.notiglass.app.ui
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import androidx.lifecycle.AndroidViewModel
+import com.notiglass.app.NotiGlassApp
+import com.notiglass.app.data.AiClassificationResult
+import com.notiglass.app.data.DailySummaryStats
+import com.notiglass.app.data.NotificationRecord
+import com.notiglass.app.service.NotiGlassListenerService
+import com.notiglass.app.service.SummaryNotificationManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repo = (application as NotiGlassApp).repository
+
+    val cleanedNotifications: StateFlow<List<NotificationRecord>> = repo.cleanedNotifications
+    val keptNotifications: StateFlow<List<NotificationRecord>> = repo.keptNotifications
+    val stats: StateFlow<DailySummaryStats> = repo.stats
+    val isFilterEnabled: StateFlow<Boolean> = repo.isFilterEnabled
+    val sensitivity: StateFlow<Float> = repo.sensitivity
+    val showCompactLog: StateFlow<Boolean> = repo.showCompactLog
+
+    private val _hasNotificationAccess = MutableStateFlow(false)
+    val hasNotificationAccess: StateFlow<Boolean> = _hasNotificationAccess.asStateFlow()
+
+    private val _isBatteryOptimized = MutableStateFlow(true)
+    val isBatteryOptimized: StateFlow<Boolean> = _isBatteryOptimized.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    init {
+        refreshSystemStatus()
+    }
+
+    fun refreshSystemStatus() {
+        val ctx = getApplication<Application>()
+        _hasNotificationAccess.value = NotiGlassListenerService.isNotificationAccessGranted(ctx)
+        _isBatteryOptimized.value = isIgnoringBatteryOptimizations(ctx).not()
+        repo.refreshAll()
+    }
+
+    fun toggleFilter(enabled: Boolean) {
+        repo.setFilterEnabled(enabled)
+        syncCompactNotification()
+    }
+
+    fun updateSensitivity(threshold: Float) {
+        repo.setSensitivity(threshold)
+    }
+
+    fun toggleCompactLog(show: Boolean) {
+        repo.setShowCompactLog(show)
+        syncCompactNotification()
+    }
+
+    /**
+     * کاربر روی نوتیفیکیشن پاک‌شده می‌زند «اشتباه بود، مهمه!»
+     */
+    fun markAsImportant(record: NotificationRecord) {
+        repo.applyUserFeedback(record, markAsJunk = false)
+        syncCompactNotification()
+        _toastMessage.value = "یاد گرفتم! نوتیفیکیشن‌های مشابه از ${record.appName} دیگه پاک نمی‌شن."
+    }
+
+    /**
+     * کاربر روی نوتیفیکیشن نگه‌داشته‌شده می‌زند «این آشغاله، دیگه نشون نده»
+     */
+    fun markAsJunk(record: NotificationRecord) {
+        repo.applyUserFeedback(record, markAsJunk = true)
+        // اگر هنوز در نوار نوتیفیکیشن گوشی فعال است، همین الان پاکش کن
+        NotiGlassListenerService.getActiveInstance()?.dismissActiveIfPresent(record.sbnKey)
+        syncCompactNotification()
+        _toastMessage.value = "یاد گرفتم! الگوهای مشابه در ${record.appName} از این به بعد پاک می‌شن."
+    }
+
+    fun clearHistory() {
+        repo.clearHistory()
+        syncCompactNotification()
+        _toastMessage.value = "تاریخچه گزارش‌ها پاک شد."
+    }
+
+    fun resetAiMemory() {
+        repo.resetAiMemory()
+        _toastMessage.value = "حافظه یادگیری هوش مصنوعی به حالت اولیه برگشت."
+    }
+
+    fun testAiOnSample(
+        packageName: String,
+        title: String,
+        text: String
+    ): AiClassificationResult {
+        return repo.aiEngine.classify(
+            packageName = packageName.ifBlank { "com.sample.app" },
+            channelId = "",
+            category = "",
+            title = title,
+            text = text,
+            sensitivityThreshold = repo.sensitivity.value
+        )
+    }
+
+    fun consumeToast() {
+        _toastMessage.value = null
+    }
+
+    private fun syncCompactNotification() {
+        SummaryNotificationManager.updateCompactLog(
+            context = getApplication(),
+            stats = repo.stats.value,
+            isFilterActive = repo.isFilterEnabled.value,
+            showCompactLog = repo.showCompactLog.value
+        )
+    }
+
+    private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+}
