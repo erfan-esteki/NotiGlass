@@ -178,13 +178,18 @@ private fun NotiGlassRoot(
                 0 -> DashboardScreen(
                     stats = stats,
                     isFilterEnabled = isFilterEnabled,
+                    sensitivity = sensitivity,
+                    showCompactLog = showCompactLog,
                     hasNotificationAccess = hasAccess,
                     isBatteryOptimized = isBatteryOpt,
                     onToggleFilter = viewModel::toggleFilter,
+                    onSensitivityChange = viewModel::updateSensitivity,
+                    onToggleCompactLog = viewModel::toggleCompactLog,
                     onOpenNotificationAccess = onOpenNotificationAccess,
                     onRequestBatteryExemption = onRequestBatteryExemption,
                     onJumpToCleaned = { onSelectTab(1) },
-                    onJumpToKept = { onSelectTab(2) }
+                    onJumpToKept = { onSelectTab(2) },
+                    onClearHistory = viewModel::clearHistory
                 )
 
                 1 -> NotificationFeedScreen(
@@ -221,8 +226,8 @@ private fun NotiGlassRoot(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = Color(0xEE11192E),
-                    contentColor = NotiGlassColors.NeonCyan
+                    containerColor = Color(0xF0151924),
+                    contentColor = NotiGlassColors.TextPrimary
                 )
             }
 

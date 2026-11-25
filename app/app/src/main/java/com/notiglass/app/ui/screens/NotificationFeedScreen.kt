@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,9 +24,10 @@ import com.notiglass.app.data.NotificationDecision
 import com.notiglass.app.data.NotificationRecord
 import com.notiglass.app.data.UserFeedback
 import com.notiglass.app.service.SummaryNotificationManager.toPersianDigits
+import com.notiglass.app.ui.components.AppIconBadge
 import com.notiglass.app.ui.components.GlassBadge
 import com.notiglass.app.ui.components.GlassCard
-import com.notiglass.app.ui.components.NeonActionPill
+import com.notiglass.app.ui.components.SileoDotPill
 import com.notiglass.app.ui.theme.NotiGlassColors
 import java.time.Instant
 import java.time.ZoneId
@@ -38,7 +36,7 @@ import java.time.format.DateTimeFormatter
 private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * صفحه نمایش لیست نوتیفیکیشن‌های پاک‌شده یا نگه‌داشته‌شده با دکمه‌های آموزش فوری به AI.
+ * لیست نوتیفیکیشن‌های پاک‌شده یا نگه‌داشته‌شده به سبک Sileo Liquid Glass همراه با لوگوی واقعی هر برنامه.
  */
 @Composable
 fun NotificationFeedScreen(
@@ -47,17 +45,17 @@ fun NotificationFeedScreen(
     onMarkImportant: (NotificationRecord) -> Unit,
     onMarkJunk: (NotificationRecord) -> Unit
 ) {
-    val accent = if (isCleanedTab) NotiGlassColors.NeonCoral else NotiGlassColors.NeonMint
-    val headerTitle = if (isCleanedTab) "نوتیفیکیشن‌های پاک‌شده" else "نوتیفیکیشن‌های نگه‌داشته‌شده"
+    val accent = if (isCleanedTab) NotiGlassColors.NeonRed else NotiGlassColors.NeonGreen
+    val headerTitle = if (isCleanedTab) "نوتیفیکیشن‌های پاک‌شده" else "نوتیفیکیشن‌های مهم"
     val headerSubtitle = if (isCleanedTab) {
-        "مواردی که AI به عنوان تبلیغ یا اضافی پاک کرد. اگر موردی مهم بود بزن تا یاد بگیره!"
+        "مواردی که AI پاک کرده است. اگر موردی مهم بود، بزن تا یاد بگیرد دیگر پاک نکند."
     } else {
-        "مواردی که بالا سر گوشی موندن. می‌تونی تاییدشون کنی یا بگی آشغاله تا دیگه نشون نده."
+        "مواردی که بالا سر گوشی مانده‌اند. می‌توانی تاییدشان کنی یا به عنوان آشغال علامت بزنی."
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -70,7 +68,7 @@ fun NotificationFeedScreen(
                     Text(
                         text = headerTitle,
                         fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = NotiGlassColors.TextPrimary
                     )
                     GlassBadge(
@@ -103,7 +101,7 @@ fun NotificationFeedScreen(
                             color = NotiGlassColors.TextPrimary
                         )
                         Text(
-                            text = "به محض ورود نوتیفیکیشن جدید، هوش مصنوعی داخلی آن را تحلیل و اینجا ثبت می‌کند.",
+                            text = "به محض ورود نوتیفیکیشن جدید، با لوگوی همان اپلیکیشن اینجا ثبت می‌شود.",
                             fontSize = 12.sp,
                             color = NotiGlassColors.TextMuted
                         )
@@ -129,72 +127,90 @@ private fun NotificationGlassItem(
     onMarkJunk: () -> Unit
 ) {
     val isCleaned = record.decision == NotificationDecision.CLEANED
-    val cardAccent = if (isCleaned) NotiGlassColors.NeonCoral else NotiGlassColors.NeonMint
+    val cardAccent = if (isCleaned) NotiGlassColors.NeonRed else NotiGlassColors.NeonGreen
     val confidencePercent = toPersianDigits((record.junkScore * 100).toInt())
 
     GlassCard(
-        accentColor = cardAccent.copy(alpha = 0.65f),
+        accentColor = cardAccent.copy(alpha = 0.55f),
         cornerRadius = 22.dp,
-        contentPadding = 15.dp
+        contentPadding = 14.dp
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // هدر کارت: لوگوی واقعی اپلیکیشن + نام اپ + زمان
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassBadge(text = record.appName, color = NotiGlassColors.NeonCyan)
-                Text(
-                    text = formatTime(record.timestamp),
-                    fontSize = 11.5.sp,
-                    color = NotiGlassColors.TextMuted
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    AppIconBadge(
+                        packageName = record.packageName,
+                        appName = record.appName,
+                        size = 40.dp
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = record.appName,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NotiGlassColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = record.reason,
+                            fontSize = 11.sp,
+                            color = cardAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatTime(record.timestamp),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NotiGlassColors.TextSecondary
+                    )
+                    Text(
+                        text = "تبلیغ: $confidencePercent٪",
+                        fontSize = 10.5.sp,
+                        color = NotiGlassColors.TextMuted
+                    )
+                }
             }
 
-            Text(
-                text = record.title,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = NotiGlassColors.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-                text = record.text,
-                fontSize = 13.sp,
-                color = NotiGlassColors.TextSecondary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // متن نوتیفیکیشن
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = record.reason,
-                    fontSize = 11.5.sp,
-                    color = cardAccent,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    text = record.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NotiGlassColors.TextPrimary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "احتمال تبلیغ: $confidencePercent٪",
-                    fontSize = 11.sp,
-                    color = NotiGlassColors.TextMuted
+                    text = record.text,
+                    fontSize = 12.5.sp,
+                    color = NotiGlassColors.TextSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
 
+            // دکمه‌های نقطه‌دار سبک Sileo برای آموزش فوری AI
             if (isCleaned) {
-                NeonActionPill(
-                    text = "اشتباه بود — این مهمه (دیگه پاکش نکن)",
-                    icon = Icons.Rounded.Restore,
-                    accentColor = NotiGlassColors.NeonMint,
+                SileoDotPill(
+                    text = "اشتباه بود — مهمه (دیگه پاک نکن)",
+                    dotColor = NotiGlassColors.NeonGreen,
                     isSelected = record.userFeedback == UserFeedback.MARKED_IMPORTANT,
                     onClick = onMarkImportant,
                     modifier = Modifier.fillMaxWidth()
@@ -204,18 +220,16 @@ private fun NotificationGlassItem(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    NeonActionPill(
+                    SileoDotPill(
                         text = "اوکی بود (مهمه)",
-                        icon = Icons.Rounded.CheckCircle,
-                        accentColor = NotiGlassColors.NeonMint,
+                        dotColor = NotiGlassColors.NeonGreen,
                         isSelected = record.userFeedback == UserFeedback.MARKED_IMPORTANT,
                         onClick = onMarkImportant,
                         modifier = Modifier.weight(1f)
                     )
-                    NeonActionPill(
+                    SileoDotPill(
                         text = "آشغاله (پاک کن)",
-                        icon = Icons.Rounded.Block,
-                        accentColor = NotiGlassColors.NeonCoral,
+                        dotColor = NotiGlassColors.NeonRed,
                         isSelected = record.userFeedback == UserFeedback.MARKED_JUNK,
                         onClick = onMarkJunk,
                         modifier = Modifier.weight(1f)

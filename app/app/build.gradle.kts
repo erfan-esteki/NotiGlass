@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.notiglass.app"
     compileSdk = 35
@@ -12,11 +14,24 @@ android {
         applicationId = "com.notiglass.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // افزایش خودکار نسخه در هر بیلد GitHub برای نصب مستقیم روی نسخه قبلی (Update)
+        versionCode = ciRunNumber + 1
+        versionName = "1.0.$ciRunNumber"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksFile = file("notiglass-release.jks")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD") ?: "NotiGlass2026Key!"
+                keyAlias = "notiglass"
+                keyPassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD") ?: "NotiGlass2026Key!"
+            }
         }
     }
 
@@ -24,6 +39,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
