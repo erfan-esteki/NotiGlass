@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.notiglass.app.service.NotiGlassListenerService
 import com.notiglass.app.service.SummaryNotificationManager
 import com.notiglass.app.ui.MainViewModel
 import com.notiglass.app.ui.components.FloatingGlassBottomBar
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        NotiGlassListenerService.ensureBound(this)
         viewModel.refreshSystemStatus()
     }
 
@@ -149,6 +151,7 @@ private fun NotiGlassRoot(
     val sensitivity by viewModel.sensitivity.collectAsState()
     val showCompactLog by viewModel.showCompactLog.collectAsState()
     val hasAccess by viewModel.hasNotificationAccess.collectAsState()
+    val isServiceConnected by viewModel.isServiceConnected.collectAsState()
     val isBatteryOpt by viewModel.isBatteryOptimized.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
 
@@ -178,13 +181,20 @@ private fun NotiGlassRoot(
                 0 -> DashboardScreen(
                     stats = stats,
                     isFilterEnabled = isFilterEnabled,
+                    sensitivity = sensitivity,
+                    showCompactLog = showCompactLog,
                     hasNotificationAccess = hasAccess,
+                    isServiceConnected = isServiceConnected,
                     isBatteryOptimized = isBatteryOpt,
                     onToggleFilter = viewModel::toggleFilter,
+                    onSensitivityChange = viewModel::updateSensitivity,
+                    onToggleCompactLog = viewModel::toggleCompactLog,
                     onOpenNotificationAccess = onOpenNotificationAccess,
+                    onReconnectService = viewModel::reconnectService,
                     onRequestBatteryExemption = onRequestBatteryExemption,
                     onJumpToCleaned = { onSelectTab(1) },
-                    onJumpToKept = { onSelectTab(2) }
+                    onJumpToKept = { onSelectTab(2) },
+                    onClearHistory = viewModel::clearHistory
                 )
 
                 1 -> NotificationFeedScreen(
@@ -221,8 +231,8 @@ private fun NotiGlassRoot(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = Color(0xEE11192E),
-                    contentColor = NotiGlassColors.NeonCyan
+                    containerColor = Color(0xF0151924),
+                    contentColor = NotiGlassColors.TextPrimary
                 )
             }
 
@@ -235,3 +245,4 @@ private fun NotiGlassRoot(
         }
     }
 }
+

@@ -24,6 +24,12 @@ enum class UserFeedback(val code: Int) {
     }
 }
 
+enum class UpsertOutcome {
+    INSERTED,
+    UPDATED_IN_PLACE,
+    DUPLICATE_IGNORED
+}
+
 data class NotificationRecord(
     val id: Long = 0L,
     val sbnKey: String,
@@ -64,3 +70,4 @@ data class AppCleanStat(
     val cleanedCount: Int,
     val keptCount: Int
 )
+

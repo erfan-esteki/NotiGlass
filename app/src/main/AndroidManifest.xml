@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- درخواست معافیت از بهینه‌سازی باتری برای پایداری سرویس -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- اجرای Foreground Service واقعی برای جلوگیری از کشته شدن سرویس توسط سیستم‌عامل -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- خواندن نام اپلیکیشن‌هایی که نوتیفیکیشن می‌فرستند -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -37,11 +40,15 @@
         <service
             android:name=".service.NotiGlassListenerService"
             android:exported="true"
+            android:foregroundServiceType="specialUse"
             android:label="@string/service_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Real-time on-device AI notification filtering" />
         </service>
 
         <!-- اتصال مجدد خودکار سرویس پس از روشن شدن گوشی -->
@@ -58,3 +65,4 @@
     </application>
 
 </manifest>
+

@@ -2,28 +2,36 @@ package com.notiglass.app.ai
 
 import com.notiglass.app.data.AiClassificationResult
 import com.notiglass.app.data.NotiGlassDatabase
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * موتور هوش مصنوعی کاملاً آفلاین و فوق‌سبک (On-Device Logistic / Naive-Bayes Hybrid).
- *
- * نکته کلیدی معماری:
- * این موتور هرگز کل یک اپلیکیشن را مسدود نمی‌کند!
- * به جای مسدود کردن نام پکیج، ویژگی‌ها را در سطح «محتوا + کانال نوتیفیکیشن + ترکیب اپ و کلمه»
- * تحلیل و یادگیری می‌کند تا مثلاً «کد تایید» یا «تحویل سفارش» از همان اپلیکیشن حفظ شود،
- * اما «تخفیف» یا «جشنواره» همان اپلیکیشن پاک شود.
+ * - کش حافظه RAM برای تحلیل زیر ۱ میلی‌ثانیه بدون فشار روی دیسک.
+ * - امتیازدهی با سقف نرم (tanh) برای جلوگیری از اشباع شدن مدل در نوتیف‌های طولانی یا وزن‌های انباشته.
+ * - یادگیری مبتنی بر خطا (Error-Driven) با فراموشی ملایم (Decay) و حذف وزن‌های نزدیک به صفر.
+ * - محافظت در برابر مسمومیت کانال‌های عمومی (default / fcm / general).
  */
 class OnDeviceNotiAi(
     private val database: NotiGlassDatabase
 ) {
 
-    /**
-     * وزن‌های پایه (Prior) برای کلمات و عبارات فارسی و انگلیسی.
-     * عدد مثبت => احتمال آشغال/تبلیغاتی بودن
-     * عدد منفی => احتمال مهم/ضروری بودن
-     */
+    private val learnedCache = ConcurrentHashMap<String, Float>()
+    private val learnLock = Any()
+
+    @Volatile
+    private var cacheLoaded = false
+
+    private val genericChannelTokens = setOf(
+        "default", "general", "misc", "miscellaneous", "main", "notification",
+        "notifications", "fcm", "push", "channel", "other", "all", "normal"
+    )
+
     private val priorWeights: Map<String, Float> = mapOf(
-        // --- سیگنال‌های تبلیغاتی / آشغال فارسی ---
+        // --- سیگنال‌های تبلیغاتی / آشغال فارسی (کاملاً نرمال‌شده) ---
         "w:تخفیف" to 2.1f,
         "w:جشنواره" to 2.0f,
         "w:حراج" to 2.2f,
@@ -31,7 +39,7 @@ class OnDeviceNotiAi(
         "w:انگیز" to 1.2f,
         "w:پیشنهاد" to 1.4f,
         "w:ویژه" to 1.2f,
-        "w:کد" to 0.3f, // خنثی متمایل به کم، چون هم کد تخفیف داریم هم کد تایید
+        "w:کد" to 0.3f,
         "b:کد_تخفیف" to 3.0f,
         "b:پیشنهاد_ویژه" to 2.6f,
         "b:ارسال_رایگان" to 2.4f,
@@ -39,6 +47,9 @@ class OnDeviceNotiAi(
         "b:فروش_ویژه" to 2.6f,
         "b:شگفت_انگیز" to 2.4f,
         "b:جایزه_بزرگ" to 2.5f,
+        "b:سفارش_دهید" to 1.8f,
+        "b:فقط_امروز" to 2.4f,
+        "b:از_دست" to 1.8f,
         "w:کشبک" to 2.1f,
         "w:امتیاز" to 1.3f,
         "w:گردونه" to 2.5f,
@@ -51,14 +62,10 @@ class OnDeviceNotiAi(
         "w:تبلیغ" to 2.4f,
         "w:تبلیغاتی" to 2.6f,
         "w:پروموشن" to 2.5f,
-        "w:آفر" to 2.3f,
-        "w:افر" to 2.2f,
+        "w:افر" to 2.3f,
         "w:کلیک" to 1.5f,
         "w:بخرید" to 1.8f,
-        "w:سفارش_دهید" to 1.7f,
         "w:محدود" to 1.3f,
-        "w:فقط_امروز" to 2.4f,
-        "w:از_دست" to 1.8f,
         "w:ندهید" to 1.6f,
         "w:بلک" to 1.7f,
         "w:فرایدی" to 1.9f,
@@ -101,13 +108,14 @@ class OnDeviceNotiAi(
         "w:hurry" to 1.9f,
         "w:exclusive" to 1.7f,
 
-        // --- سیگنال‌های مهم و حیاتی فارسی ---
+        // --- سیگنال‌های مهم و حیاتی فارسی (کاملاً نرمال‌شده) ---
         "b:کد_تایید" to -3.8f,
         "b:رمز_پویا" to -4.0f,
         "b:رمز_دوم" to -3.8f,
         "b:رمز_عبور" to -3.2f,
         "b:ورود_به" to -2.5f,
         "b:تایید_هویت" to -3.5f,
+        "b:ارسال_شد" to -2.6f,
         "w:تایید" to -1.8f,
         "w:رمز" to -2.6f,
         "w:واریز" to -3.2f,
@@ -121,7 +129,6 @@ class OnDeviceNotiAi(
         "w:امنیتی" to -3.0f,
         "w:هشدار" to -2.4f,
         "w:تحویل" to -2.5f,
-        "w:ارسال_شد" to -2.6f,
         "w:پیک" to -2.4f,
         "w:راننده" to -2.8f,
         "w:رسید" to -2.2f,
@@ -129,7 +136,6 @@ class OnDeviceNotiAi(
         "w:پیام" to -1.9f,
         "w:تماس" to -2.8f,
         "w:جلسه" to -2.5f,
-        "w:یادآور" to -2.4f,
         "w:یاداور" to -2.4f,
         "w:نوبت" to -2.3f,
         "w:فاکتور" to -2.2f,
@@ -196,6 +202,33 @@ class OnDeviceNotiAi(
         "cat:reminder" to "یادآور"
     )
 
+    fun isCacheReady(): Boolean = cacheLoaded
+
+    fun preloadCache() {
+        if (cacheLoaded) return
+        synchronized(learnLock) {
+            if (!cacheLoaded) {
+                learnedCache.clear()
+                learnedCache.putAll(database.getAllFeatureWeights())
+                cacheLoaded = true
+            }
+        }
+    }
+
+    private fun reloadCacheLocked() {
+        val fresh = database.getAllFeatureWeights()
+        learnedCache.clear()
+        learnedCache.putAll(fresh)
+        cacheLoaded = true
+    }
+
+    fun clearCache() {
+        synchronized(learnLock) {
+            learnedCache.clear()
+            cacheLoaded = true
+        }
+    }
+
     fun extractFeatures(
         packageName: String,
         channelId: String,
@@ -210,17 +243,14 @@ class OnDeviceNotiAi(
 
         val features = LinkedHashSet<String>()
 
-        // ویژگی‌های متنی عمومی
         for (t in tokens) {
             features.add("w:$t")
-            // ویژگی ترکیبی اپ + کلمه برای تفکیک هوشمند داخل یک اپلیکیشن
             features.add("p:$packageName:$t")
         }
         for (b in bigrams) {
             features.add("b:$b")
         }
 
-        // کانال نوتیفیکیشن داخل همان اپ (بسیار دقیق برای تفکیک تبلیغات از پیام‌های سیستمی همان اپ)
         if (channelId.isNotBlank()) {
             val normChannel = TextNormalizer.normalize(channelId)
             features.add("ch:$packageName:$normChannel")
@@ -232,12 +262,10 @@ class OnDeviceNotiAi(
             }
         }
 
-        // دسته‌بندی استاندارد اندروید
         if (category.isNotBlank()) {
             features.add("cat:${category.lowercase()}")
         }
 
-        // ویژگی‌های ساختاری
         if (TextNormalizer.hasPercentageOffer(normalized)) {
             features.add("s:percent_offer")
         }
@@ -254,10 +282,44 @@ class OnDeviceNotiAi(
         return features.toList()
     }
 
-    /**
-     * ارزیابی لحظه‌ای یک نوتیفیکیشن و تعیین اینکه آشغال است یا مهم.
-     * @param sensitivityThreshold بین 0.35 (سخت‌گیر) تا 0.80 (محتاط)، پیش‌فرض 0.58
-     */
+    private fun squash(x: Float, cap: Float): Float = cap * tanh(x / cap)
+
+    private class Scored(
+        val probability: Float,
+        val positives: List<Pair<String, Float>>,
+        val negatives: List<Pair<String, Float>>,
+        val learnedInfluence: Float
+    )
+
+    private fun score(features: List<String>): Scored {
+        var priorSum = 0f
+        var learnedSum = 0f
+        var learnedAbs = 0f
+        val positives = ArrayList<Pair<String, Float>>()
+        val negatives = ArrayList<Pair<String, Float>>()
+
+        for (feature in features) {
+            val prior = priorWeights[feature] ?: 0f
+            val learned = learnedCache[feature] ?: 0f
+            if (prior == 0f && learned == 0f) continue
+
+            priorSum += prior
+            learnedSum += learned
+            learnedAbs += abs(learned)
+
+            val combined = prior + learned
+            if (combined > 0.35f) {
+                positives.add(feature to combined)
+            } else if (combined < -0.35f) {
+                negatives.add(feature to combined)
+            }
+        }
+
+        val logOdds = BIAS + squash(priorSum, PRIOR_CAP) + squash(learnedSum, LEARNED_CAP)
+        val probability = (1.0 / (1.0 + exp(-logOdds.toDouble()))).toFloat()
+        return Scored(probability, positives, negatives, learnedAbs)
+    }
+
     fun classify(
         packageName: String,
         channelId: String,
@@ -266,53 +328,33 @@ class OnDeviceNotiAi(
         text: String,
         sensitivityThreshold: Float = 0.58f
     ): AiClassificationResult {
-        val features = extractFeatures(packageName, channelId, category, title, text)
-        val learnedWeights = database.getFeatureWeights(features)
-
-        // بایاس پایه کمی منفی است تا در حالت شک و نبود سیگنال، نوتیفیکیشن حفظ شود (ایمنی بالا)
-        var logOdds = -0.35f
-        val positiveContributors = mutableListOf<Pair<String, Float>>()
-        val negativeContributors = mutableListOf<Pair<String, Float>>()
-        var learnedInfluence = 0f
-
-        for (feature in features) {
-            val prior = priorWeights[feature] ?: 0f
-            val learned = learnedWeights[feature] ?: 0f
-            val combined = prior + learned
-            if (combined == 0f) continue
-
-            logOdds += combined
-            learnedInfluence += kotlin.math.abs(learned)
-
-            if (combined > 0.35f) {
-                positiveContributors.add(feature to combined)
-            } else if (combined < -0.35f) {
-                negativeContributors.add(feature to combined)
-            }
+        if (!cacheLoaded) {
+            preloadCache()
         }
-
-        val probability = (1.0 / (1.0 + exp(-logOdds.toDouble()))).toFloat()
-        val isJunk = probability >= sensitivityThreshold
+        val features = extractFeatures(packageName, channelId, category, title, text)
+        val scored = score(features)
+        val isJunk = scored.probability >= sensitivityThreshold
 
         val topSignals = if (isJunk) {
-            positiveContributors.sortedByDescending { it.second }.take(3).map { formatFeatureLabel(it.first) }
+            scored.positives.sortedByDescending { it.second }.take(3).map { formatFeatureLabel(it.first) }
         } else {
-            negativeContributors.sortedBy { it.second }.take(3).map { formatFeatureLabel(it.first) }
+            scored.negatives.sortedBy { it.second }.take(3).map { formatFeatureLabel(it.first) }
         }.distinct()
 
-        val reason = buildReason(isJunk, topSignals, learnedInfluence > 0.8f)
+        val reason = buildReason(isJunk, topSignals, scored.learnedInfluence > 0.8f)
 
         return AiClassificationResult(
             isJunk = isJunk,
-            junkProbability = probability,
+            junkProbability = scored.probability,
             reason = reason,
             matchedSignals = topSignals
         )
     }
 
     /**
-     * یادگیری فوری آنلاین از بازخورد کاربر.
-     * هرگز کل اپ را مسدود نمی‌کند؛ بلکه وزن کانال و کلمات مرتبط با همان اپ را به‌روزرسانی می‌کند.
+     * یادگیری مبتنی بر خطا (Error-Driven):
+     * فقط تا عبور تصمیم مدل از آستانه + حاشیه امن وزن‌ها را جابه‌جا می‌کند،
+     * گام یادگیری را به رادیکال تعداد ویژگی‌ها تقسیم می‌کند و کانال‌های عمومی را محدود نگه می‌دارد.
      */
     fun learnFromFeedback(
         packageName: String,
@@ -320,30 +362,79 @@ class OnDeviceNotiAi(
         category: String,
         title: String,
         text: String,
-        shouldBeJunk: Boolean
+        shouldBeJunk: Boolean,
+        sensitivityThreshold: Float = 0.58f
     ) {
+        preloadCache()
         val features = extractFeatures(packageName, channelId, category, title, text)
         if (features.isEmpty()) return
 
-        val existing = database.getFeatureWeights(features)
-        val updates = HashMap<String, Float>(features.size)
-        val direction = if (shouldBeJunk) 1.0f else -1.0f
-
-        for (feature in features) {
-            val current = existing[feature] ?: 0f
-            // نرخ یادگیری بالاتر برای ترکیب (اپ + کلمه) و (کانال اپ) تا تفکیک داخل یک اپ دقیق باشد
-            val lr = when {
-                feature.startsWith("ch:") -> 1.15f
-                feature.startsWith("p:") -> 0.85f
-                feature.startsWith("b:") -> 0.70f
-                feature.startsWith("w:") -> 0.35f
-                feature.startsWith("s:") -> 0.30f
-                else -> 0.25f
+        val changed = HashSet<String>(features.size)
+        synchronized(learnLock) {
+            val direction = if (shouldBeJunk) 1.0f else -1.0f
+            val target = if (shouldBeJunk) {
+                (sensitivityThreshold + LEARN_MARGIN).coerceAtMost(0.95f)
+            } else {
+                (sensitivityThreshold - LEARN_MARGIN).coerceAtLeast(0.05f)
             }
-            updates[feature] = current + (direction * lr)
-        }
 
-        database.upsertFeatureWeights(updates)
+            // فراموشی ملایم وزن‌های قدیمی همین ویژگی‌ها برای جلوگیری از قفل شدن
+            for (feature in features) {
+                val current = learnedCache[feature] ?: continue
+                learnedCache[feature] = current * LEARN_DECAY
+                changed.add(feature)
+            }
+
+            val stepScale = LEARN_STEP / sqrt(features.size.toFloat())
+            for (iteration in 0 until MAX_LEARN_ITERATIONS) {
+                val p = score(features).probability
+                val reached = if (shouldBeJunk) p >= target else p <= target
+                if (reached) break
+
+                for (feature in features) {
+                    val lr = when {
+                        feature.startsWith("ch:") -> {
+                            val chName = feature.substringAfterLast(":")
+                            if (isGenericChannel(chName)) 0.15f else 1.00f
+                        }
+                        feature.startsWith("p:") -> 0.85f
+                        feature.startsWith("b:") -> 0.70f
+                        feature.startsWith("w:") -> 0.30f
+                        feature.startsWith("s:") -> 0.25f
+                        else -> 0.20f
+                    }
+                    val updated = ((learnedCache[feature] ?: 0f) + direction * lr * stepScale)
+                        .coerceIn(-MAX_LEARNED_WEIGHT, MAX_LEARNED_WEIGHT)
+                    learnedCache[feature] = updated
+                    changed.add(feature)
+                }
+            }
+
+            val updates = HashMap<String, Float>(changed.size)
+            val toDelete = ArrayList<String>()
+            for (feature in changed) {
+                val w = learnedCache[feature] ?: continue
+                if (abs(w) < MIN_KEPT_WEIGHT) {
+                    learnedCache.remove(feature)
+                    toDelete.add(feature)
+                } else {
+                    updates[feature] = w
+                }
+            }
+
+            database.upsertFeatureWeights(updates)
+            database.deleteFeatureWeights(toDelete)
+            if (database.pruneFeatureWeights(MAX_LEARNED_FEATURES)) {
+                reloadCacheLocked()
+            }
+        }
+    }
+
+    private fun isGenericChannel(normChannel: String): Boolean {
+        if (normChannel.length <= 2) return true
+        return genericChannelTokens.any { token ->
+            normChannel == token || normChannel.contains("${token}_") || normChannel.contains("_${token}")
+        }
     }
 
     private fun formatFeatureLabel(feature: String): String {
@@ -374,4 +465,18 @@ class OnDeviceNotiAi(
                 "نوتیفیکیشن عادی (نگه‌داشته شد)"
         }
     }
+
+    companion object {
+        private const val BIAS = -0.35f
+        private const val PRIOR_CAP = 7.0f
+        private const val LEARNED_CAP = 7.0f
+        private const val MAX_LEARNED_WEIGHT = 3.0f
+        private const val MIN_KEPT_WEIGHT = 0.05f
+        private const val LEARN_DECAY = 0.98f
+        private const val LEARN_STEP = 0.8f
+        private const val LEARN_MARGIN = 0.12f
+        private const val MAX_LEARN_ITERATIONS = 12
+        const val MAX_LEARNED_FEATURES = 2500
+    }
 }
+
