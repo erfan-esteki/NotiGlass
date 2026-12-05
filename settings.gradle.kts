@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NotiGlass"
 include(":app")
+

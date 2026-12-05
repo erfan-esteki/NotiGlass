@@ -10,17 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +31,9 @@ import com.notiglass.app.data.DailySummaryStats
 import com.notiglass.app.service.SummaryNotificationManager.toPersianDigits
 import com.notiglass.app.ui.components.GlassBadge
 import com.notiglass.app.ui.components.GlassCard
-import com.notiglass.app.ui.components.NeonActionPill
+import com.notiglass.app.ui.components.SileoAuroraButton
+import com.notiglass.app.ui.components.SileoDotPill
+import com.notiglass.app.ui.components.SileoPillChip
 import com.notiglass.app.ui.theme.NotiGlassColors
 
 @Composable
@@ -59,118 +54,114 @@ fun AiBrainScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "مغز هوش مصنوعی داخلی",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     color = NotiGlassColors.TextPrimary
                 )
                 Text(
-                    text = "کاملاً آفلاین، فوق‌سبک و بدون مسدود کردن کل اپلیکیشن‌ها",
+                    text = "تنظیم حالت فیلتر، تست زنده و مدیریت حافظه یادگیری آفلاین",
                     fontSize = 12.5.sp,
                     color = NotiGlassColors.TextSecondary
                 )
             }
         }
 
-        // تنظیم حساسیت هوش مصنوعی
         item {
-            GlassCard(accentColor = NotiGlassColors.NeonCyan) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "حساسیت تشخیص تبلیغات",
+                            text = "حالت تشخیص تبلیغات",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = 14.5.sp,
                             color = NotiGlassColors.TextPrimary
                         )
-                        val modeLabel = when {
-                            sensitivity <= 0.48f -> "سخت‌گیر"
-                            sensitivity >= 0.68f -> "محتاط"
-                            else -> "متعادل"
-                        }
-                        GlassBadge(text = modeLabel, color = NotiGlassColors.NeonCyan)
+                        GlassBadge(
+                            text = "آستانه ${toPersianDigits((sensitivity * 100).toInt())}٪",
+                            color = NotiGlassColors.NeonCyan
+                        )
                     }
-                    Text(
-                        text = "آستانه فعلی: ${toPersianDigits((sensitivity * 100).toInt())}٪ — هرچه پایین‌تر باشد، فیلتر سخت‌گیرتر عمل می‌کند.",
-                        fontSize = 12.sp,
-                        color = NotiGlassColors.TextSecondary
-                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SileoPillChip(
+                            text = "سخت‌گیر",
+                            selected = sensitivity <= 0.48f,
+                            onClick = { onSensitivityChange(0.45f) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SileoPillChip(
+                            text = "متعادل",
+                            selected = sensitivity > 0.48f && sensitivity < 0.68f,
+                            onClick = { onSensitivityChange(0.58f) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SileoPillChip(
+                            text = "محتاط",
+                            selected = sensitivity >= 0.68f,
+                            onClick = { onSensitivityChange(0.72f) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
                     Slider(
                         value = sensitivity,
                         onValueChange = onSensitivityChange,
                         valueRange = 0.35f..0.80f,
                         colors = SliderDefaults.colors(
-                            thumbColor = NotiGlassColors.NeonCyan,
-                            activeTrackColor = NotiGlassColors.NeonCyan,
+                            thumbColor = NotiGlassColors.ActivePillBg,
+                            activeTrackColor = NotiGlassColors.AuroraBlue,
                             inactiveTrackColor = Color.White.copy(alpha = 0.14f)
                         )
                     )
-                }
-            }
-        }
 
-        // تنظیم نوتیفیکیشن لاگ کامپکت بالا سر گوشی
-        item {
-            GlassCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "نوتیفیکیشن گزارش کامپکت بالا سر گوشی",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = NotiGlassColors.TextPrimary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SileoPillChip(
+                            text = "لاگ بالای گوشی: روشن",
+                            selected = showCompactLog,
+                            onClick = { onToggleCompactLog(true) },
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = "نمایش یک لاگ ثابت که می‌گوید چند نوتیف از چند اپ پاک شده است.",
-                            fontSize = 12.sp,
-                            color = NotiGlassColors.TextSecondary
+                        SileoPillChip(
+                            text = "لاگ بالای گوشی: خاموش",
+                            selected = !showCompactLog,
+                            onClick = { onToggleCompactLog(false) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                    Switch(
-                        checked = showCompactLog,
-                        onCheckedChange = onToggleCompactLog,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = NotiGlassColors.ObsidianBg,
-                            checkedTrackColor = NotiGlassColors.NeonMint
-                        )
-                    )
                 }
             }
         }
 
-        // آزمایشگاه زنده تست AI روی متن دلخواه
         item {
-            GlassCard(accentColor = NotiGlassColors.NeonViolet) {
+            GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "آزمایشگاه زنده AI (تست تفکیک در یک اپ)",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         color = NotiGlassColors.TextPrimary
-                    )
-                    Text(
-                        text = "یک نوتیفیکیشن فرضی بنویس تا ببینی هوش مصنوعی داخلی چه تصمیمی می‌گیره:",
-                        fontSize = 12.sp,
-                        color = NotiGlassColors.TextSecondary
                     )
 
                     val fieldColors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NotiGlassColors.NeonCyan,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.20f),
+                        focusedBorderColor = NotiGlassColors.AuroraBlue,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
                         focusedTextColor = NotiGlassColors.TextPrimary,
                         unfocusedTextColor = NotiGlassColors.TextPrimary
                     )
@@ -180,7 +171,7 @@ fun AiBrainScreen(
                         onValueChange = { sampleTitle = it },
                         label = { Text("عنوان نوتیفیکیشن", color = NotiGlassColors.TextMuted) },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -189,16 +180,15 @@ fun AiBrainScreen(
                         value = sampleText,
                         onValueChange = { sampleText = it },
                         label = { Text("متن نوتیفیکیشن", color = NotiGlassColors.TextMuted) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NeonActionPill(
+                        SileoDotPill(
                             text = "نمونه تبلیغ",
-                            icon = Icons.Rounded.AutoAwesome,
-                            accentColor = NotiGlassColors.NeonCoral,
+                            dotColor = NotiGlassColors.NeonRed,
                             onClick = {
                                 sampleTitle = "جشنواره فروش ویژه ۵۰٪ تخفیف 🔥"
                                 sampleText = "فقط امروز کد تخفیف ویژه و ارسال رایگان برای خرید اول"
@@ -206,10 +196,9 @@ fun AiBrainScreen(
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        NeonActionPill(
-                            text = "نمونه مهم از همان اپ",
-                            icon = Icons.Rounded.Psychology,
-                            accentColor = NotiGlassColors.NeonMint,
+                        SileoDotPill(
+                            text = "نمونه مهم (همان اپ)",
+                            dotColor = NotiGlassColors.NeonGreen,
                             onClick = {
                                 sampleTitle = "سفارش شما تحویل پیک شد"
                                 sampleText = "کد تایید تحویل مرسوله: 482910 — راننده تا ۱۰ دقیقه دیگر می‌رسد"
@@ -219,21 +208,17 @@ fun AiBrainScreen(
                         )
                     }
 
-                    NeonActionPill(
+                    SileoPillChip(
                         text = "تحلیل کن با هوش مصنوعی داخلی",
-                        icon = Icons.Rounded.AutoAwesome,
-                        accentColor = NotiGlassColors.NeonViolet,
-                        isSelected = true,
-                        onClick = {
-                            testResult = onTestSample(sampleApp, sampleTitle, sampleText)
-                        },
+                        selected = true,
+                        onClick = { testResult = onTestSample(sampleApp, sampleTitle, sampleText) },
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     testResult?.let { res ->
                         Spacer(modifier = Modifier.height(2.dp))
-                        val badgeColor = if (res.isJunk) NotiGlassColors.NeonCoral else NotiGlassColors.NeonMint
-                        val verdict = if (res.isJunk) "تصمیم AI: پاک می‌شود (آشغال/تبلیغ)" else "تصمیم AI: حفظ می‌شود (مهم)"
+                        val badgeColor = if (res.isJunk) NotiGlassColors.NeonRed else NotiGlassColors.NeonGreen
+                        val verdict = if (res.isJunk) "تصمیم AI: پاک می‌شود (تبلیغ/آشغال)" else "تصمیم AI: حفظ می‌شود (مهم)"
                         GlassCard(
                             accentColor = badgeColor,
                             cornerRadius = 16.dp,
@@ -258,34 +243,36 @@ fun AiBrainScreen(
             }
         }
 
-        // مدیریت حافظه و تاریخچه
         item {
-            GlassCard {
+            GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "مدیریت داده‌های محلی (${toPersianDigits(stats.learnedFeatureCount)} الگوی یادگرفته‌شده)",
+                        text = "حافظه یادگیری محلی (${toPersianDigits(stats.learnedFeatureCount)} الگو)",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                         color = NotiGlassColors.TextPrimary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NeonActionPill(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SileoDotPill(
                             text = "پاک کردن گزارش‌ها",
-                            icon = Icons.Rounded.DeleteSweep,
-                            accentColor = NotiGlassColors.NeonAmber,
+                            dotColor = NotiGlassColors.NeonAmber,
                             onClick = onClearHistory,
                             modifier = Modifier.weight(1f)
                         )
-                        NeonActionPill(
+                        SileoDotPill(
                             text = "ریست حافظه AI",
-                            icon = Icons.Rounded.RestartAlt,
-                            accentColor = NotiGlassColors.NeonCoral,
+                            dotColor = NotiGlassColors.NeonRed,
                             onClick = onResetAiMemory,
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    SileoAuroraButton(
+                        text = "بازنشانی کامل حافظه هوش مصنوعی",
+                        onClick = onResetAiMemory
+                    )
                 }
             }
         }
     }
 }
+

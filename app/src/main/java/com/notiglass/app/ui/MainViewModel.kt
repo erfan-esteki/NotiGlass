@@ -25,6 +25,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isFilterEnabled: StateFlow<Boolean> = repo.isFilterEnabled
     val sensitivity: StateFlow<Float> = repo.sensitivity
     val showCompactLog: StateFlow<Boolean> = repo.showCompactLog
+    val isServiceConnected: StateFlow<Boolean> = NotiGlassListenerService.isServiceConnected
 
     private val _hasNotificationAccess = MutableStateFlow(false)
     val hasNotificationAccess: StateFlow<Boolean> = _hasNotificationAccess.asStateFlow()
@@ -41,14 +42,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshSystemStatus() {
         val ctx = getApplication<Application>()
-        _hasNotificationAccess.value = NotiGlassListenerService.isNotificationAccessGranted(ctx)
+        val granted = NotiGlassListenerService.isNotificationAccessGranted(ctx)
+        _hasNotificationAccess.value = granted
         _isBatteryOptimized.value = isIgnoringBatteryOptimizations(ctx).not()
-        repo.refreshAll()
+
+        if (granted && !NotiGlassListenerService.isServiceConnected.value) {
+            NotiGlassListenerService.ensureBound(ctx)
+        }
+        repo.refreshAllAsync()
+    }
+
+    fun reconnectService() {
+        val ctx = getApplication<Application>()
+        NotiGlassListenerService.requestServiceRebind(ctx)
+        _toastMessage.value = "درخواست اتصال مجدد به سرویس سیستم ارسال شد."
     }
 
     fun toggleFilter(enabled: Boolean) {
         repo.setFilterEnabled(enabled)
-        syncCompactNotification()
+        syncCompactNotification(repo.stats.value)
     }
 
     fun updateSensitivity(threshold: Float) {
@@ -57,37 +69,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleCompactLog(show: Boolean) {
         repo.setShowCompactLog(show)
-        syncCompactNotification()
+        syncCompactNotification(repo.stats.value)
     }
 
-    /**
-     * کاربر روی نوتیفیکیشن پاک‌شده می‌زند «اشتباه بود، مهمه!»
-     */
     fun markAsImportant(record: NotificationRecord) {
-        repo.applyUserFeedback(record, markAsJunk = false)
-        syncCompactNotification()
-        _toastMessage.value = "یاد گرفتم! نوتیفیکیشن‌های مشابه از ${record.appName} دیگه پاک نمی‌شن."
+        val applied = repo.applyUserFeedbackAsync(record, markAsJunk = false) { updatedStats ->
+            syncCompactNotification(updatedStats)
+        }
+        _toastMessage.value = if (applied) {
+            "یاد گرفتم! نوتیفیکیشن‌های مشابه از ${record.appName} دیگه پاک نمی‌شن."
+        } else {
+            "این مورد قبلاً به عنوان مهم ثبت شده بود."
+        }
     }
 
-    /**
-     * کاربر روی نوتیفیکیشن نگه‌داشته‌شده می‌زند «این آشغاله، دیگه نشون نده»
-     */
     fun markAsJunk(record: NotificationRecord) {
-        repo.applyUserFeedback(record, markAsJunk = true)
-        // اگر هنوز در نوار نوتیفیکیشن گوشی فعال است، همین الان پاکش کن
         NotiGlassListenerService.getActiveInstance()?.dismissActiveIfPresent(record.sbnKey)
-        syncCompactNotification()
-        _toastMessage.value = "یاد گرفتم! الگوهای مشابه در ${record.appName} از این به بعد پاک می‌شن."
+        val applied = repo.applyUserFeedbackAsync(record, markAsJunk = true) { updatedStats ->
+            syncCompactNotification(updatedStats)
+        }
+        _toastMessage.value = if (applied) {
+            "یاد گرفتم! الگوهای مشابه در ${record.appName} از این به بعد پاک می‌شن."
+        } else {
+            "این مورد قبلاً به عنوان آشغال ثبت شده بود."
+        }
     }
 
     fun clearHistory() {
-        repo.clearHistory()
-        syncCompactNotification()
-        _toastMessage.value = "تاریخچه گزارش‌ها پاک شد."
+        repo.clearHistoryAsync { updatedStats ->
+            syncCompactNotification(updatedStats)
+        }
+        _toastMessage.value = "تاریخچه گزارش‌ها پاک شد (حافظه یادگیری AI حفظ شد)."
     }
 
     fun resetAiMemory() {
-        repo.resetAiMemory()
+        repo.resetAiMemoryAsync { updatedStats ->
+            syncCompactNotification(updatedStats)
+        }
         _toastMessage.value = "حافظه یادگیری هوش مصنوعی به حالت اولیه برگشت."
     }
 
@@ -110,10 +128,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _toastMessage.value = null
     }
 
-    private fun syncCompactNotification() {
+    private fun syncCompactNotification(currentStats: DailySummaryStats) {
         SummaryNotificationManager.updateCompactLog(
             context = getApplication(),
-            stats = repo.stats.value,
+            stats = currentStats,
             isFilterActive = repo.isFilterEnabled.value,
             showCompactLog = repo.showCompactLog.value
         )
@@ -125,3 +143,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 }
+

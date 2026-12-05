@@ -10,46 +10,57 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object NotiGlassColors {
-    val ObsidianBg = Color(0xFF05070E)
-    val MidnightSurface = Color(0xFF0C1222)
-    val GlassFill = Color(0x14FFFFFF)
-    val GlassFillStrong = Color(0x1FFFFFFF)
-    val GlassBorderTop = Color(0x3DFFFFFF)
-    val GlassBorderBottom = Color(0x0DFFFFFF)
+    val ObsidianBg = Color(0xFF07090F)
+    val CardSurface = Color(0xCC12151E)
+    val CardSurfaceElevated = Color(0xE6171B26)
+    val PillSurface = Color(0xFF1D212D)
+    val PillBorder = Color(0x24FFFFFF)
+    val CardBorder = Color(0x1CFFFFFF)
+    val SpecularTop = Color(0x38FFFFFF)
 
-    val NeonCyan = Color(0xFF00F0FF)
-    val NeonViolet = Color(0xFFA855F7)
-    val NeonMint = Color(0xFF10F5A0)
+    val AuroraBlue = Color(0xFF3B82F6)
+    val AuroraIndigo = Color(0xFF6366F1)
+    val AuroraViolet = Color(0xFF9333EA)
+
+    val NeonGreen = Color(0xFF22C55E)
+    val NeonMint = Color(0xFF10E59B)
+    val NeonRed = Color(0xFFFF4B6E)
     val NeonCoral = Color(0xFFFF4D8D)
-    val NeonAmber = Color(0xFFFFB84D)
+    val NeonAmber = Color(0xFFF59E0B)
+    val NeonCyan = Color(0xFF38BDF8)
+    val NeonViolet = Color(0xFFA855F7)
 
-    val TextPrimary = Color(0xFFF5F8FF)
-    val TextSecondary = Color(0xFFA3B1CC)
-    val TextMuted = Color(0xFF6B7894)
+    val ActivePillBg = Color(0xFFF8FAFC)
+    val ActivePillText = Color(0xFF090C12)
+
+    val TextPrimary = Color(0xFFF8FAFC)
+    val TextSecondary = Color(0xFF9CA8BF)
+    val TextMuted = Color(0xFF6B768C)
 }
 
-private val DarkNeonColorScheme = darkColorScheme(
-    primary = NotiGlassColors.NeonCyan,
+private val SileoDarkColorScheme = darkColorScheme(
+    primary = NotiGlassColors.AuroraBlue,
     secondary = NotiGlassColors.NeonViolet,
     tertiary = NotiGlassColors.NeonMint,
     background = NotiGlassColors.ObsidianBg,
-    surface = NotiGlassColors.MidnightSurface,
-    onPrimary = Color(0xFF041016),
+    surface = NotiGlassColors.CardSurface,
+    onPrimary = Color.White,
     onSecondary = Color.White,
     onBackground = NotiGlassColors.TextPrimary,
     onSurface = NotiGlassColors.TextPrimary,
-    error = NotiGlassColors.NeonCoral
+    error = NotiGlassColors.NeonRed
 )
 
 private val NotiGlassTypography = Typography(
     headlineLarge = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 34.sp,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp,
         color = NotiGlassColors.TextPrimary
     ),
     headlineMedium = TextStyle(
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 28.sp,
         color = NotiGlassColors.TextPrimary
@@ -62,7 +73,7 @@ private val NotiGlassTypography = Typography(
     ),
     bodyMedium = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
+        fontSize = 13.sp,
         lineHeight = 20.sp,
         color = NotiGlassColors.TextSecondary
     ),
@@ -77,8 +88,9 @@ private val NotiGlassTypography = Typography(
 @Composable
 fun NotiGlassTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DarkNeonColorScheme,
+        colorScheme = SileoDarkColorScheme,
         typography = NotiGlassTypography,
         content = content
     )
 }
+
