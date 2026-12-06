@@ -28,9 +28,9 @@ android {
             val ksFile = file("notiglass-release.jks")
             if (ksFile.exists()) {
                 storeFile = ksFile
-                storePassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD") ?: "NotiGlass2026Key!"
+                storePassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD")
                 keyAlias = "notiglass"
-                keyPassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD") ?: "NotiGlass2026Key!"
+                keyPassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD")
             }
         }
     }
