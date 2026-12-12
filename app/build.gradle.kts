@@ -7,6 +7,20 @@ plugins {
 val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../keystore/release.jks")
+            storePassword = "notiglass"
+            keyAlias = "release"
+            keyPassword = "notiglass"
+        }
+        create("release") {
+            storeFile = file("../keystore/release.jks")
+            storePassword = "notiglass"
+            keyAlias = "release"
+            keyPassword = "notiglass"
+        }
+    }
     namespace = "com.notiglass.app"
     compileSdk = 35
 
@@ -23,25 +37,14 @@ android {
         }
     }
 
-    signingConfigs {
-        create("release") {
-            val ksFile = file("notiglass-release.jks")
-            if (ksFile.exists()) {
-                storeFile = ksFile
-                storePassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD")
-                keyAlias = "notiglass"
-                keyPassword = System.getenv("NOTIGLASS_KEYSTORE_PASSWORD")
-            }
-        }
-    }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null) {
-                signingConfig = releaseSigning
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -49,6 +52,7 @@ android {
             )
         }
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
