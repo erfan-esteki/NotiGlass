@@ -1,3 +1,23 @@
+<div align="center">
+
+# 🔮 NotiGlass
+
+### فیلتر هوشمند نوتیفیکیشن اندروید با هوش مصنوعی آفلاین
+
+**نوتیفیکیشن‌های تبلیغاتی و اضافی را پاک می‌کند؛ مهم‌ها را نگه می‌دارد؛ از بازخورد شما یاد می‌گیرد.**
+
+[![Build](https://github.com/erfan-esteki/NotiGlass/actions/workflows/build-apk.yml/badge.svg)](https://github.com/erfan-esteki/NotiGlass/actions/workflows/build-apk.yml)
+[![Release](https://img.shields.io/github/v/release/erfan-esteki/NotiGlass?color=7c3aed)](https://github.com/erfan-esteki/NotiGlass/releases)
+[![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+[![Android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white)](https://www.android.com)
+
+[**⬇️ دانلود آخرین نسخه**](https://github.com/erfan-esteki/NotiGlass/releases/latest) · [گزارش مشکل](https://github.com/erfan-esteki/NotiGlass/issues)
+
+</div>
+
+---
+
 # NotiGlass — فیلتر هوشمند نوتیفیکیشن اندروید با AI داخلی
 
 **NotiGlass** یک اپلیکیشن سبک اندرویدی (Kotlin + Jetpack Compose) با طراحی **دارک نئون و شیشه‌ای سبک اپل (Glassmorphism / Sileo)** است که در پس‌زمینه فعال می‌ماند، نوتیفیکیشن‌های تبلیغاتی و اضافی را بدون مسدود کردن کل اپلیکیشن پاک می‌کند، یک گزارش کامپکت بالا سر گوشی نگه می‌دارد و با بازخورد شما روزبه‌روز دقیق‌تر می‌شود.
