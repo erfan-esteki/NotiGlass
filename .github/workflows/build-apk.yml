@@ -5,6 +5,13 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,6 +19,24 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Download and extract NotiGlass zip
+        run: |
+          curl -L --fail -o /tmp/notiglass.zip "https://muse.ai/files/1393371740536811/1821970812434020/q5icxlfxgo1i05484no55hvc/notiglass.zip"
+          unzip -o /tmp/notiglass.zip -d .
+          rm -rf __MACOSX
+          if [ -f "NotiGlass/README.md" ]; then
+            cp "NotiGlass/README.md" "README.md"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes from zip to commit."
+          else
+            git commit -m "Update NotiGlass from zip [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -36,3 +61,43 @@ jobs:
         with:
           name: NotiGlass-APK
           path: "**/app-debug.apk"
+          if-no-files-found: error
+
+      - name: Publish GitHub Release v1.1.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK="$(find . -path '*/outputs/apk/*' -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            APK="$(find . -name 'app-debug.apk' | head -n 1)"
+          fi
+          if [ -z "$APK" ]; then
+            echo "No APK found to attach to the release."
+            exit 1
+          fi
+          cp "$APK" NotiGlass.apk
+          cat > /tmp/release-notes.md <<'EOF'
+          ## ✨ NotiGlass v1.1.0
+
+          **NotiGlass** فیلتر هوشمند نوتیفیکیشن اندروید است؛ با هوش مصنوعی کاملاً آفلاین، نوتیف‌های مهم را نگه می‌دارد و مزاحم‌ها را بی‌سروصدا کنار می‌گذارد — بدون ارسال داده به هیچ سروری. 🔒
+
+          ### 🌟 قابلیت‌ها
+
+          - 🤖 **فیلتر هوشمند نوتیف با AI آفلاین** — تشخیص و دسته‌بندی هوشمند نوتیفیکیشن‌ها روی خود گوشی، سریع و خصوصی
+          - 🌌 **طراحی دارک نئون شیشه‌ای** — رابط کاربری تیره با جلوه‌های شیشه‌ای (Glassmorphism) و رنگ‌های نئونی چشم‌نواز
+          - 🗂️ **بافر ۱۰+۱۰** — نگهداری منظم آخرین نوتیف‌ها در بافر برای مرور و مدیریت آسان‌تر
+          - 👆 **آموزش یک‌لمسی** — با یک لمس به هوش مصنوعی یاد بدهید کدام نوتیف‌ها برایتان مهم‌اند
+          - 🧪 **آزمایشگاه AI** — محیطی برای آزمایش و مشاهده رفتار مدل و تنظیم دقیق‌تر فیلترها
+
+          ### 📲 نصب
+
+          فایل **NotiGlass.apk** را از همین ریلیز دانلود و روی گوشی اندرویدی خود نصب کنید، سپس دسترسی نوتیفیکیشن را به برنامه بدهید.
+
+          ساخته‌شده با ❤️ با Kotlin + Jetpack Compose
+          EOF
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            gh release edit v1.1.0 --title "NotiGlass v1.1.0" --notes-file /tmp/release-notes.md
+          else
+            gh release create v1.1.0 --title "NotiGlass v1.1.0" --notes-file /tmp/release-notes.md
+          fi
+          gh release upload v1.1.0 NotiGlass.apk --clobber
