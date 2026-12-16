@@ -1,8 +1,12 @@
 name: Build NotiGlass APK
 
+# NotiGlass v2.0.0 release pipeline.
+# Imports the uploaded source archive (excluding .github, scripts and
+# keystore so the established workflow and fixed signing are preserved),
+# commits the synced source, builds a signed release APK, verifies it,
+# and publishes the v2.0.0 GitHub Release. Manual dispatch only, so
+# source/archive commits do not trigger duplicate builds or releases.
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -15,115 +19,154 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Download and extract NotiGlass zip
+      - name: Import v2.0.0 source, preserve fixed signing, commit synced source
         run: |
-          curl -L --fail -o /tmp/notiglass.zip "https://muse.ai/files/1393371740536811/1821970812434020/q5icxlfxgo1i05484no55hvc/notiglass.zip"
-          unzip -o /tmp/notiglass.zip -x 'keystore/*' 'NotiGlass/keystore/*' '.github/*' -d .
-          rm -rf __MACOSX
-          if [ -f "NotiGlass/README.md" ]; then
-            cp "NotiGlass/README.md" "README.md"
+          set -euo pipefail
+          if [ -f "NotiGlass-v2.0.0-source.zip" ]; then
+            echo "Importing NotiGlass-v2.0.0-source.zip"
+            rm -rf /tmp/notiglass-extracted
+            mkdir -p /tmp/notiglass-extracted
+            unzip -q "NotiGlass-v2.0.0-source.zip" -x "NotiGlass/.github/*" "NotiGlass/scripts/*" "NotiGlass/keystore/*" ".github/*" "scripts/*" "keystore/*" "__MACOSX/*" -d /tmp/notiglass-extracted
+            SRC="/tmp/notiglass-extracted"
+            if [ -d "$SRC/NotiGlass/app" ]; then
+              SRC="$SRC/NotiGlass"
+            fi
+            test -f "$SRC/app/build.gradle.kts"
+            test -f "$SRC/README.md"
+            rsync -a --delete --exclude ".git/" --exclude ".github/" --exclude "keystore/" --exclude "scripts/" --exclude "NotiGlass-v2.0.0-source.zip" --exclude "local.properties" --exclude "app/build/" --exclude "build/" --exclude ".gradle/" "$SRC/" ./
+            rm -f "NotiGlass-v2.0.0-source.zip" local.properties
+            rm -rf __MACOSX app/build build .gradle
+          else
+            echo "Source archive already imported; building the committed source."
           fi
+          test -f "keystore/release.jks"
+          python3 .github/scripts/apply-fixed-signing.py notiglass app/build.gradle.kts
+          sed -i 's#\.\./\.\./keystore/release\.jks#../keystore/release.jks#g' app/build.gradle.kts
+          grep -n "keystore/release.jks" app/build.gradle.kts
+          grep -nE "versionCode|versionName" app/build.gradle.kts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
-            echo "No changes from zip to commit."
+            echo "No source changes to commit."
           else
-            git commit -m "Update NotiGlass from zip [skip ci]"
-            git push origin "HEAD:${{ github.ref_name }}"
+            git commit -m "feat(release): NotiGlass v2.0.0 - reliable listener, Material 3 redesign, Play-ready" -m "Import the v2.0.0 source archive excluding .github, scripts and keystore, preserving the established workflow and fixed signing keystore. Fixes the non-persisted toggle, false Active status, unbounded history, per-notification rule reloads, missing recovery and broken duplicate filtering; adds the Prism Filter Bell icon, bilingual Material 3 UI, onboarding disclosure, Play Store pack and MIT license."
+            git push
           fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
-      - name: Ensure fixed signing keystore
+      - name: Run unit tests, lint and build signed release APK
         run: |
-          set -e
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ ! -f keystore/release.jks ]; then
-            mkdir -p keystore
-            keytool -genkeypair -v -keystore keystore/release.jks -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass notiglass -keypass notiglass -dname "CN=Erfan Esteki"
-            git add -f keystore/release.jks
-            git commit -m "Add fixed signing keystore [skip ci]"
-            git push origin HEAD:main
-          fi
-          python3 .github/scripts/apply-fixed-signing.py notiglass app/build.gradle.kts
-          if [ -f NotiGlass/app/build.gradle.kts ]; then
-            mkdir -p NotiGlass/keystore
-            cp keystore/release.jks NotiGlass/keystore/release.jks
-            python3 .github/scripts/apply-fixed-signing.py notiglass NotiGlass/app/build.gradle.kts
-          fi
-          git add app/build.gradle.kts
-          if git diff --cached --quiet; then
-            echo "Fixed signing config already applied."
-          else
-            git commit -m "Use fixed signing keystore [skip ci]"
-            git push origin HEAD:main
-          fi
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease --stacktrace
 
-      - name: Build Debug APK
+      - name: Verify signed release APK
         run: |
-          if [ -f "NotiGlass/build.gradle.kts" ]; then
-            cd NotiGlass
-          fi
-          gradle assembleDebug --no-daemon
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          case "$APK" in *unsigned*) echo "APK is unsigned: $APK"; exit 1;; esac
+          cp "$APK" "NotiGlass-v2.0.0.apk"
+          ls -lh "NotiGlass-v2.0.0.apk"
+          sha256sum "NotiGlass-v2.0.0.apk" | tee NotiGlass-v2.0.0.apk.sha256
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --verbose --print-certs "NotiGlass-v2.0.0.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          "$AAPT" dump badging "NotiGlass-v2.0.0.apk" | head -n 5
+          "$AAPT" dump badging "NotiGlass-v2.0.0.apk" | grep -q "versionName='2.0.0'"
+          "$AAPT" dump badging "NotiGlass-v2.0.0.apk" | grep -q "versionCode='200'"
 
-      - name: Upload NotiGlass APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NotiGlass-APK
-          path: "**/app-debug.apk"
+          name: NotiGlass-v2.0.0-apk
+          path: |
+            NotiGlass-v2.0.0.apk
+            NotiGlass-v2.0.0.apk.sha256
           if-no-files-found: error
 
-      - name: Publish GitHub Release v1.1.0
+      - name: Create or update v2.0.0 release with APK
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          APK="$(find . -path '*/outputs/apk/*' -name '*.apk' | head -n 1)"
-          if [ -z "$APK" ]; then
-            APK="$(find . -name 'app-debug.apk' | head -n 1)"
-          fi
-          if [ -z "$APK" ]; then
-            echo "No APK found to attach to the release."
-            exit 1
-          fi
-          cp "$APK" NotiGlass.apk
+          set -euo pipefail
           cat > /tmp/release-notes.md <<'EOF'
-          ## ✨ NotiGlass v1.1.0
+          # NotiGlass v2.0.0
 
-          **NotiGlass** فیلتر هوشمند نوتیفیکیشن اندروید است؛ با هوش مصنوعی کاملاً آفلاین، نوتیف‌های مهم را نگه می‌دارد و مزاحم‌ها را بی‌سروصدا کنار می‌گذارد — بدون ارسال داده به هیچ سروری. 🔒
+          Smart, private, on-device notification filtering for Android - now reliable enough to trust, redesigned in Material 3, and prepared for Google Play.
 
-          ### 🌟 قابلیت‌ها
+          **Download:** `NotiGlass-v2.0.0.apk` below (signed release APK, version 2.0.0 / versionCode 200, Android 8.0+ / minSdk 26, targetSdk 36). It is signed with the same fixed keystore as previous builds, so it installs as an upgrade over earlier NotiGlass builds.
 
-          - 🤖 **فیلتر هوشمند نوتیف با AI آفلاین** — تشخیص و دسته‌بندی هوشمند نوتیفیکیشن‌ها روی خود گوشی، سریع و خصوصی
-          - 🌌 **طراحی دارک نئون شیشه‌ای** — رابط کاربری تیره با جلوه‌های شیشه‌ای (Glassmorphism) و رنگ‌های نئونی چشم‌نواز
-          - 🗂️ **بافر ۱۰+۱۰** — نگهداری منظم آخرین نوتیف‌ها در بافر برای مرور و مدیریت آسان‌تر
-          - 👆 **آموزش یک‌لمسی** — با یک لمس به هوش مصنوعی یاد بدهید کدام نوتیف‌ها برایتان مهم‌اند
-          - 🧪 **آزمایشگاه AI** — محیطی برای آزمایش و مشاهده رفتار مدل و تنظیم دقیق‌تر فیلترها
+          ## Why earlier builds could feel broken
 
-          ### 📲 نصب
+          A full debug pass found six root-cause defects, not one:
 
-          فایل **NotiGlass.apk** را از همین ریلیز دانلود و روی گوشی اندرویدی خود نصب کنید، سپس دسترسی نوتیفیکیشن را به برنامه بدهید.
+          1. The master toggle was UI-only state and was not persisted, so filtering could silently stop matching what the screen showed.
+          2. The status could claim "Active" falsely, and `onListenerDisconnected` was empty, so a dead listener looked healthy.
+          3. Notification history grew without bounds, wasting memory over time.
+          4. Rules were reloaded from disk for every notification, adding needless latency and I/O.
+          5. There was no boot, health-check or rebind recovery after restarts or listener disconnects.
+          6. Duplicate filtering was broken, so repeated notifications were not handled correctly.
 
-          ساخته‌شده با ❤️ با Kotlin + Jetpack Compose
+          ## What is fixed
+
+          - Persisted master on/off state that survives restarts and matches the UI.
+          - Truthful listener health states with guided recovery when access or binding is lost.
+          - Bounded history, so memory use stays predictable.
+          - Cached, debounced rules instead of per-notification disk reloads.
+          - `ListenerRecovery` plus a periodic health job, including recovery after boot and disconnects.
+          - Real duplicate handling.
+          - Manifest and security hardening with minimal permissions.
+
+          ## New icon and UI redesign
+
+          - New **Prism Filter Bell** launcher icon at all densities, plus a 512 x 512 Play Store icon.
+          - Material 3 redesign with a bilingual English/Persian interface.
+          - Clear onboarding and notification-access disclosure before the listener is enabled, so the permission request is explained in context.
+
+          ## Google Play readiness
+
+          - Play Store pack included in the repository: notification-listener declaration text, Data Safety answers, privacy policy (`PRIVACY_POLICY.md`) and submission checklist (`PLAY_STORE_CHECKLIST.md`).
+          - Debug findings are documented in `DEBUG_REPORT.md`.
+          - Privacy-first by design: filtering runs on-device, with no cloud dependency for the core feature.
+
+          ## Verification
+
+          - 27 unit tests pass.
+          - Android lint: 0 errors.
+          - Release APK and AAB builds pass.
+          - This release APK is built by GitHub Actions, checked as versionName 2.0.0 / versionCode 200, and verified with `apksigner` before publishing. A SHA-256 checksum is attached to the workflow artifact.
+
+          ## License
+
+          NotiGlass is now explicitly open source under the **MIT License** - see `LICENSE` (Copyright (c) erfan-esteki and contributors).
+
           EOF
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            gh release edit v1.1.0 --title "NotiGlass v1.1.0" --notes-file /tmp/release-notes.md
+          if gh release view "v2.0.0" > /dev/null 2>&1; then
+            gh release edit "v2.0.0" --title "NotiGlass v2.0.0 - Reliable listener, Material 3 redesign, Play-ready" --notes-file /tmp/release-notes.md
+            gh release upload "v2.0.0" "NotiGlass-v2.0.0.apk" --clobber
           else
-            gh release create v1.1.0 --title "NotiGlass v1.1.0" --notes-file /tmp/release-notes.md
+            gh release create "v2.0.0" "NotiGlass-v2.0.0.apk" --title "NotiGlass v2.0.0 - Reliable listener, Material 3 redesign, Play-ready" --notes-file /tmp/release-notes.md
           fi
-          gh release upload v1.1.0 NotiGlass.apk --clobber
+          gh release view "v2.0.0"
