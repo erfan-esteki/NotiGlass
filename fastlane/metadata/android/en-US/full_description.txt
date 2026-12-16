@@ -1,0 +1,13 @@
+NotiGlass keeps your notification shade calm without blindly muting entire apps.
+
+Instead of blocking apps wholesale, NotiGlass combines your own rules with an offline bilingual (English + Persian) on-device classifier to dismiss promotional clutter while keeping security codes, bank alerts, delivery updates and personal conversations intact.
+
+Features:
+- 100% on-device filtering: the app has no INTERNET permission, no analytics, no ads and no tracking. Nothing ever leaves your phone.
+- Smart classifier that learns from one-tap feedback, with special protection for OTP codes and important messages.
+- Custom Keep/Clean keyword rules, scoped to all apps or a chosen app, plus per-app policies (Smart AI, Always Keep, Always Clean).
+- Reliable notification listener with self-recovery after reboots, app updates and system interruptions, and a truthful status dashboard.
+- Material 3 / Material You design, light and dark themes, dynamic color, full English and Persian (RTL) interface.
+- Bounded local history (7 days) that you can clear at any time.
+
+NotiGlass is free and open source under the MIT license.

@@ -39,8 +39,8 @@ android {
         applicationId = "com.notiglass.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = propVersionCode ?: ciRunNumber?.plus(200) ?: 200
-        versionName = propVersionName ?: (ciRunNumber?.let { "2.0.$it" } ?: "2.0.0")
+        versionCode = propVersionCode ?: ciRunNumber?.plus(201) ?: 201
+        versionName = propVersionName ?: (ciRunNumber?.let { "2.0.$it" } ?: "2.0.1")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

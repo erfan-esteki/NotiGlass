@@ -1,0 +1,6 @@
+NotiGlass 2.0.0
+- Fixed silent inactivity: reliable listener with self-recovery after reboot, updates and system kills
+- Truthful status dashboard and guided permission recovery
+- New icon and Material 3 bilingual (EN/FA) redesign
+- Bounded history, cached rules, real duplicate handling
+- Minimal permissions, no internet, MIT license

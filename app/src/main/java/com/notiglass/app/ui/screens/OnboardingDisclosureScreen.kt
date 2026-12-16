@@ -1,6 +1,5 @@
 package com.notiglass.app.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.notiglass.app.R
 import com.notiglass.app.ui.components.FrostedCard
+import com.notiglass.app.ui.components.AppIconBadge
 import com.notiglass.app.ui.components.StatusPillBadge
 import com.notiglass.app.ui.theme.LocalSemanticColors
 
@@ -68,12 +67,15 @@ fun OnboardingDisclosureScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.mipmap.ic_launcher),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                // NOTE: never load R.mipmap.ic_launcher via painterResource: on API 26+
+                // it resolves to an AdaptiveIconDrawable, which Compose cannot paint
+                // and throws during first composition (startup crash on fresh install).
+                // Load the launcher icon as a bitmap through AppIconCache instead.
+                AppIconBadge(
+                    packageName = androidx.compose.ui.platform.LocalContext.current.packageName,
+                    appName = stringResource(R.string.app_name),
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)),
+                    size = 72.dp
                 )
                 StatusPillBadge(
                     text = stringResource(R.string.onboarding_badge),

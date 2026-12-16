@@ -13,7 +13,8 @@ class NotiGlassApp : Application() {
     override fun onCreate() {
         super.onCreate()
         repository = NotiGlassRepository(this)
-        SummaryNotificationManager.ensureChannel(this)
-        ListenerHealthJobService.schedulePeriodicIfNeeded(this)
+        // Non-critical startup steps must never crash the process.
+        runCatching { SummaryNotificationManager.ensureChannel(this) }
+        runCatching { ListenerHealthJobService.schedulePeriodicIfNeeded(this) }
     }
 }
