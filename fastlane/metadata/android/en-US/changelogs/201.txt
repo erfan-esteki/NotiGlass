@@ -1,0 +1,3 @@
+NotiGlass 2.0.1
+- Fixed startup crash: onboarding no longer loads the adaptive icon with painterResource
+- Same fixed signing key as 2.0.0, updates in place

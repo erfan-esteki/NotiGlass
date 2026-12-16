@@ -33,9 +33,11 @@ promotional notifications while protecting OTP codes, bank alerts and personal m
   Kotlin 2.0.21); no prebuilt binaries in the repo.
 - No network access at runtime; no non-free network services.
 - Fastlane metadata (en-US + fa-IR: title, short/full description, icon,
-  feature graphic, changelog for versionCode 200) is included in the repo at
+  feature graphic, changelogs for versionCodes 200 and 201) is included in the repo at
   fastlane/metadata/android/.
-- Release v2.0.0 is tagged in the repo; versionName 2.0.0 / versionCode 200.
+- Release v2.0.1 is tagged in the repo; versionName 2.0.1 / versionCode 201.
+  It fixes a startup crash in v2.0.0 (adaptive icon loaded with painterResource
+  on the onboarding screen), so v2.0.1 is the version to build and ship.
   Future releases will keep the same tagging scheme for UpdateCheckMode: Tags.
 
 ## Prepared metadata file

@@ -18,20 +18,6 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    signingConfigs {
-        getByName("debug") {
-            storeFile = file("../keystore/release.jks")
-            storePassword = "notiglass"
-            keyAlias = "release"
-            keyPassword = "notiglass"
-        }
-        create("release") {
-            storeFile = file("../keystore/release.jks")
-            storePassword = "notiglass"
-            keyAlias = "release"
-            keyPassword = "notiglass"
-        }
-    }
     namespace = "com.notiglass.app"
     compileSdk = 36
 
@@ -49,14 +35,38 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val pathFromProps = keystoreProps.getProperty("storeFile")
+            val pathFromEnv = System.getenv("NOTIGLASS_KEYSTORE_FILE")
+            val ksPath = pathFromProps ?: pathFromEnv ?: "notiglass-release.jks"
+            val ksFile = rootProject.file(ksPath).let { if (it.exists()) it else file(ksPath) }
+
+            val storePwd = keystoreProps.getProperty("storePassword")
+                ?: System.getenv("NOTIGLASS_KEYSTORE_PASSWORD")
+            val alias = keystoreProps.getProperty("keyAlias")
+                ?: System.getenv("NOTIGLASS_KEY_ALIAS")
+                ?: "notiglass"
+            val keyPwd = keystoreProps.getProperty("keyPassword")
+                ?: System.getenv("NOTIGLASS_KEY_PASSWORD")
+                ?: storePwd
+
+            if (ksFile.exists() && !storePwd.isNullOrBlank() && !keyPwd.isNullOrBlank()) {
+                storeFile = ksFile
+                storePassword = storePwd
+                keyAlias = alias
+                keyPassword = keyPwd
+            }
+        }
+    }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -64,7 +74,6 @@ android {
             )
         }
         debug {
-            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
