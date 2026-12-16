@@ -67,10 +67,10 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        run: echo "Using the Android SDK preinstalled on the runner at $ANDROID_HOME"
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null || true
+        run: yes | "$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)" --licenses > /dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease --stacktrace
+          ./gradlew -PVERSION_CODE=200 -PVERSION_NAME=2.0.0 :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease --stacktrace
 
       - name: Verify signed release APK
         run: |
