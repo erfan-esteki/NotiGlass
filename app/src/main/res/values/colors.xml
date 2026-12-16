@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="obsidian_bg">#05070E</color>
-    <color name="neon_cyan">#00F0FF</color>
-    <color name="neon_violet">#A855F7</color>
+    <color name="sapphire_bg">#080F24</color>
+    <color name="light_bg">#F5F8FC</color>
 </resources>
-

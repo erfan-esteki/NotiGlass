@@ -1,7 +1,7 @@
 package com.notiglass.app.ai
 
 /**
- * نرمال‌ساز سبک دوزبانه (فارسی و انگلیسی) با اثرانگشت ۶۴بیتی محتوا برای حذف تکراری‌ها.
+ * Bilingual (English + Persian/Arabic) text normalizer and 64-bit FNV-1a content fingerprinter.
  */
 object TextNormalizer {
 
@@ -16,8 +16,16 @@ object TextNormalizer {
         "🔥", "🎁", "🎉", "💥", "🛍", "💸", "⚡", "🏷", "🎊", "🤑", "✨", "🚀", "💎", "🛒", "📣"
     )
 
-    private val OTP_REGEX = Regex("\\b\\d{4,8}\\b")
-    private val PERCENT_REGEX = Regex("(\\d{1,2}\\s*%|%\\s*\\d{1,2}|\\d{1,2}\\s*درصد)")
+    private val AUTH_CONTEXT_TOKENS = setOf(
+        "کد", "رمز", "تایید", "ورود", "احراز",
+        "otp", "code", "pin", "verify", "verification", "passcode", "login", "signin", "security", "2fa"
+    )
+
+    private val DIGIT_SEQ_REGEX = Regex("\\b\\d{4,8}\\b")
+    private val ROUND_THOUSANDS_REGEX = Regex("^[1-9]\\d*000$")
+    private val PERCENT_REGEX = Regex(
+        "(?:^|\\s|\\b)(?:100|[1-9]\\d?)\\s*(?:%|درصد)|%\\s*(?:100|[1-9]\\d?)(?:\\b|\\s|$)"
+    )
     private val TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
     private const val MAX_INPUT_CHARS = 600
 
@@ -25,17 +33,48 @@ object TextNormalizer {
         if (raw.isBlank()) return ""
         val clipped = if (raw.length > MAX_INPUT_CHARS) raw.substring(0, MAX_INPUT_CHARS) else raw
         val sb = StringBuilder(clipped.length)
+        var lastWasSpace = true
         for (ch in clipped) {
             when {
-                ch == 'ي' || ch == 'ى' -> sb.append('ی')
-                ch == 'ك' -> sb.append('ک')
-                ch == 'ة' -> sb.append('ه')
-                ch == 'أ' || ch == 'إ' || ch == 'آ' -> sb.append('ا')
-                ch == '\u200c' -> sb.append(' ')
+                ch == 'ي' || ch == 'ى' -> {
+                    sb.append('ی')
+                    lastWasSpace = false
+                }
+                ch == 'ك' -> {
+                    sb.append('ک')
+                    lastWasSpace = false
+                }
+                ch == 'ة' -> {
+                    sb.append('ه')
+                    lastWasSpace = false
+                }
+                ch == 'أ' || ch == 'إ' || ch == 'آ' -> {
+                    sb.append('ا')
+                    lastWasSpace = false
+                }
+                ch == '\u066A' || ch == '\uFE6A' || ch == '\uFF05' -> {
+                    sb.append('%')
+                    lastWasSpace = false
+                }
                 ch in '\u064B'..'\u065F' -> Unit
-                ch in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
-                ch in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
-                else -> sb.append(ch.lowercaseChar())
+                ch in '۰'..'۹' -> {
+                    sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                    lastWasSpace = false
+                }
+                ch in '٠'..'٩' -> {
+                    sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                    lastWasSpace = false
+                }
+                ch == '\u200c' || ch.isWhitespace() -> {
+                    if (!lastWasSpace) {
+                        sb.append(' ')
+                        lastWasSpace = true
+                    }
+                }
+                else -> {
+                    sb.append(ch.lowercaseChar())
+                    lastWasSpace = false
+                }
             }
         }
         return sb.toString().trim()
@@ -82,6 +121,27 @@ object TextNormalizer {
 
     fun hasPercentageOffer(normalized: String): Boolean = PERCENT_REGEX.containsMatchIn(normalized)
 
-    fun hasOtpPattern(normalized: String): Boolean = OTP_REGEX.containsMatchIn(normalized)
-}
+    fun hasOtpPattern(normalized: String): Boolean {
+        val matches = DIGIT_SEQ_REGEX.findAll(normalized).toList()
+        if (matches.isEmpty()) return false
 
+        val hasAuthContext = TOKEN_SPLIT_REGEX.split(normalized)
+            .any { it.isNotEmpty() && it in AUTH_CONTEXT_TOKENS }
+
+        for (match in matches) {
+            val digits = match.value
+            if (ROUND_THOUSANDS_REGEX.matches(digits)) {
+                continue
+            }
+            if (digits.length == 4) {
+                val num = digits.toIntOrNull() ?: continue
+                val looksLikeYear = num in 1395..1415 || num in 2020..2035
+                if (looksLikeYear && !hasAuthContext) {
+                    continue
+                }
+            }
+            return true
+        }
+        return false
+    }
+}

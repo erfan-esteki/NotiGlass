@@ -1,7 +1,6 @@
 package com.notiglass.app.ai
 
 import com.notiglass.app.data.AiClassificationResult
-import com.notiglass.app.data.NotiGlassDatabase
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.exp
@@ -9,14 +8,24 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * موتور هوش مصنوعی کاملاً آفلاین و فوق‌سبک (On-Device Logistic / Naive-Bayes Hybrid).
- * - کش حافظه RAM برای تحلیل زیر ۱ میلی‌ثانیه بدون فشار روی دیسک.
- * - امتیازدهی با سقف نرم (tanh) برای جلوگیری از اشباع شدن مدل در نوتیف‌های طولانی یا وزن‌های انباشته.
- * - یادگیری مبتنی بر خطا (Error-Driven) با فراموشی ملایم (Decay) و حذف وزن‌های نزدیک به صفر.
- * - محافظت در برابر مسمومیت کانال‌های عمومی (default / fcm / general).
+ * Abstraction over persistent AI feature weights so OnDeviceNotiAi can be tested
+ * cleanly on the JVM without requiring Android SQLite instrumentation.
+ */
+interface FeatureWeightStore {
+    fun getAllFeatureWeights(): Map<String, Float>
+    fun upsertFeatureWeights(updates: Map<String, Float>)
+    fun deleteFeatureWeights(keys: Collection<String>)
+    fun pruneFeatureWeights(maxFeatures: Int): Boolean
+}
+
+/**
+ * Fully offline, sub-millisecond On-Device Logistic / Naive-Bayes Hybrid classifier.
+ * - RAM-cached learned weights to avoid blocking binder/main threads.
+ * - Smooth `tanh` saturation cap to prevent long promotional texts from overflowing log-odds.
+ * - Error-driven online learning with mild decay and generic-channel poisoning protection.
  */
 class OnDeviceNotiAi(
-    private val database: NotiGlassDatabase
+    private val weightStore: FeatureWeightStore
 ) {
 
     private val learnedCache = ConcurrentHashMap<String, Float>()
@@ -31,7 +40,7 @@ class OnDeviceNotiAi(
     )
 
     private val priorWeights: Map<String, Float> = mapOf(
-        // --- سیگنال‌های تبلیغاتی / آشغال فارسی (کاملاً نرمال‌شده) ---
+        // --- Persian promotional / spam signals (normalized) ---
         "w:تخفیف" to 2.1f,
         "w:جشنواره" to 2.0f,
         "w:حراج" to 2.2f,
@@ -77,7 +86,7 @@ class OnDeviceNotiAi(
         "w:اشتراک" to 1.2f,
         "w:کمپین" to 2.2f,
 
-        // --- سیگنال‌های تبلیغاتی / آشغال انگلیسی ---
+        // --- English promotional / spam signals ---
         "w:sale" to 2.2f,
         "w:discount" to 2.3f,
         "w:promo" to 2.5f,
@@ -108,7 +117,7 @@ class OnDeviceNotiAi(
         "w:hurry" to 1.9f,
         "w:exclusive" to 1.7f,
 
-        // --- سیگنال‌های مهم و حیاتی فارسی (کاملاً نرمال‌شده) ---
+        // --- Persian important / critical signals (normalized) ---
         "b:کد_تایید" to -3.8f,
         "b:رمز_پویا" to -4.0f,
         "b:رمز_دوم" to -3.8f,
@@ -143,7 +152,7 @@ class OnDeviceNotiAi(
         "w:بسته" to -1.5f,
         "w:مرسوله" to -2.5f,
 
-        // --- سیگنال‌های مهم و حیاتی انگلیسی ---
+        // --- English important / critical signals ---
         "w:otp" to -4.0f,
         "w:verification" to -3.4f,
         "b:verification_code" to -4.0f,
@@ -175,7 +184,7 @@ class OnDeviceNotiAi(
         "w:replied" to -2.2f,
         "w:mentioned" to -2.0f,
 
-        // --- ویژگی‌های ساختاری ---
+        // --- Structural features ---
         "s:percent_offer" to 2.1f,
         "s:promo_emoji_1" to 0.9f,
         "s:promo_emoji_multi" to 1.8f,
@@ -190,7 +199,7 @@ class OnDeviceNotiAi(
         "cat:call" to -4.0f
     )
 
-    private val readableLabels: Map<String, String> = mapOf(
+    private val readableLabelsFa: Map<String, String> = mapOf(
         "s:percent_offer" to "درصد تخفیف",
         "s:promo_emoji_1" to "ایموجی تبلیغاتی",
         "s:promo_emoji_multi" to "ایموجی‌های تبلیغاتی",
@@ -202,6 +211,18 @@ class OnDeviceNotiAi(
         "cat:reminder" to "یادآور"
     )
 
+    private val readableLabelsEn: Map<String, String> = mapOf(
+        "s:percent_offer" to "Discount %",
+        "s:promo_emoji_1" to "Promo emoji",
+        "s:promo_emoji_multi" to "Multiple promo emojis",
+        "s:otp_digits" to "OTP / auth digits",
+        "cat:promo" to "Android promo category",
+        "cat:recommendation" to "System recommendation",
+        "cat:msg" to "Direct message",
+        "cat:event" to "Calendar event",
+        "cat:reminder" to "Reminder"
+    )
+
     fun isCacheReady(): Boolean = cacheLoaded
 
     fun preloadCache() {
@@ -209,14 +230,14 @@ class OnDeviceNotiAi(
         synchronized(learnLock) {
             if (!cacheLoaded) {
                 learnedCache.clear()
-                learnedCache.putAll(database.getAllFeatureWeights())
+                learnedCache.putAll(weightStore.getAllFeatureWeights())
                 cacheLoaded = true
             }
         }
     }
 
     private fun reloadCacheLocked() {
-        val fresh = database.getAllFeatureWeights()
+        val fresh = weightStore.getAllFeatureWeights()
         learnedCache.clear()
         learnedCache.putAll(fresh)
         cacheLoaded = true
@@ -326,7 +347,8 @@ class OnDeviceNotiAi(
         category: String,
         title: String,
         text: String,
-        sensitivityThreshold: Float = 0.58f
+        sensitivityThreshold: Float = 0.58f,
+        usePersianLabels: Boolean = false
     ): AiClassificationResult {
         if (!cacheLoaded) {
             preloadCache()
@@ -336,12 +358,19 @@ class OnDeviceNotiAi(
         val isJunk = scored.probability >= sensitivityThreshold
 
         val topSignals = if (isJunk) {
-            scored.positives.sortedByDescending { it.second }.take(3).map { formatFeatureLabel(it.first) }
+            scored.positives.sortedByDescending { it.second }.take(3)
+                .map { formatFeatureLabel(it.first, usePersianLabels) }
         } else {
-            scored.negatives.sortedBy { it.second }.take(3).map { formatFeatureLabel(it.first) }
+            scored.negatives.sortedBy { it.second }.take(3)
+                .map { formatFeatureLabel(it.first, usePersianLabels) }
         }.distinct()
 
-        val reason = buildReason(isJunk, topSignals, scored.learnedInfluence > 0.8f)
+        val reason = buildReason(
+            isJunk = isJunk,
+            signals = topSignals,
+            fromUserLearning = scored.learnedInfluence > 0.8f,
+            usePersianLabels = usePersianLabels
+        )
 
         return AiClassificationResult(
             isJunk = isJunk,
@@ -352,9 +381,8 @@ class OnDeviceNotiAi(
     }
 
     /**
-     * یادگیری مبتنی بر خطا (Error-Driven):
-     * فقط تا عبور تصمیم مدل از آستانه + حاشیه امن وزن‌ها را جابه‌جا می‌کند،
-     * گام یادگیری را به رادیکال تعداد ویژگی‌ها تقسیم می‌کند و کانال‌های عمومی را محدود نگه می‌دارد.
+     * Error-driven learning: adjusts weights just past sensitivityThreshold +/- LEARN_MARGIN,
+     * scaled by sqrt(featureCount), while limiting generic notification channel keys.
      */
     fun learnFromFeedback(
         packageName: String,
@@ -378,7 +406,6 @@ class OnDeviceNotiAi(
                 (sensitivityThreshold - LEARN_MARGIN).coerceAtLeast(0.05f)
             }
 
-            // فراموشی ملایم وزن‌های قدیمی همین ویژگی‌ها برای جلوگیری از قفل شدن
             for (feature in features) {
                 val current = learnedCache[feature] ?: continue
                 learnedCache[feature] = current * LEARN_DECAY
@@ -422,9 +449,9 @@ class OnDeviceNotiAi(
                 }
             }
 
-            database.upsertFeatureWeights(updates)
-            database.deleteFeatureWeights(toDelete)
-            if (database.pruneFeatureWeights(MAX_LEARNED_FEATURES)) {
+            weightStore.upsertFeatureWeights(updates)
+            weightStore.deleteFeatureWeights(toDelete)
+            if (weightStore.pruneFeatureWeights(MAX_LEARNED_FEATURES)) {
                 reloadCacheLocked()
             }
         }
@@ -432,37 +459,64 @@ class OnDeviceNotiAi(
 
     private fun isGenericChannel(normChannel: String): Boolean {
         if (normChannel.length <= 2) return true
-        return genericChannelTokens.any { token ->
-            normChannel == token || normChannel.contains("${token}_") || normChannel.contains("_${token}")
-        }
+        return normChannel
+            .split(CHANNEL_SPLIT_REGEX)
+            .any { token -> token.isNotEmpty() && token in genericChannelTokens }
     }
 
-    private fun formatFeatureLabel(feature: String): String {
-        readableLabels[feature]?.let { return it }
+    private fun formatFeatureLabel(feature: String, usePersian: Boolean): String {
+        val table = if (usePersian) readableLabelsFa else readableLabelsEn
+        table[feature]?.let { return it }
         return when {
             feature.startsWith("b:") -> feature.removePrefix("b:").replace("_", " ")
             feature.startsWith("w:") -> feature.removePrefix("w:")
             feature.startsWith("p:") -> feature.substringAfterLast(":")
-            feature.startsWith("ch:") -> "کانال «${feature.substringAfterLast(":")}»"
+            feature.startsWith("ch:") -> {
+                val ch = feature.substringAfterLast(":")
+                if (usePersian) "کانال «$ch»" else "Channel \"$ch\""
+            }
             else -> feature.substringAfter(":")
         }
     }
 
-    private fun buildReason(isJunk: Boolean, signals: List<String>, fromUserLearning: Boolean): String {
-        val signalText = signals.take(2).joinToString("، ")
-        return when {
-            isJunk && fromUserLearning && signalText.isNotBlank() ->
-                "یادگیری از بازخورد شما ($signalText)"
-            isJunk && signalText.isNotBlank() ->
-                "الگوی تبلیغاتی شناسایی شد: $signalText"
-            isJunk ->
-                "الگوی کم‌اهمیت تشخیص داده شد"
-            !isJunk && fromUserLearning && signalText.isNotBlank() ->
-                "حفظ شد طبق یادگیری شما ($signalText)"
-            !isJunk && signalText.isNotBlank() ->
-                "مهم تشخیص داده شد: $signalText"
-            else ->
-                "نوتیفیکیشن عادی (نگه‌داشته شد)"
+    private fun buildReason(
+        isJunk: Boolean,
+        signals: List<String>,
+        fromUserLearning: Boolean,
+        usePersianLabels: Boolean
+    ): String {
+        val sep = if (usePersianLabels) "، " else ", "
+        val signalText = signals.take(2).joinToString(sep)
+        return if (usePersianLabels) {
+            when {
+                isJunk && fromUserLearning && signalText.isNotBlank() ->
+                    "یادگیری از بازخورد شما ($signalText)"
+                isJunk && signalText.isNotBlank() ->
+                    "الگوی تبلیغاتی شناسایی شد: $signalText"
+                isJunk ->
+                    "الگوی کم‌اهمیت تشخیص داده شد"
+                !isJunk && fromUserLearning && signalText.isNotBlank() ->
+                    "حفظ شد طبق یادگیری شما ($signalText)"
+                !isJunk && signalText.isNotBlank() ->
+                    "مهم تشخیص داده شد: $signalText"
+                else ->
+                    "نوتیفیکیشن عادی (نگه‌داشته شد)"
+            }
+        } else {
+            when {
+                isJunk && fromUserLearning && signalText.isNotBlank() ->
+                    "Learned from your feedback ($signalText)"
+                isJunk && signalText.isNotBlank() ->
+                    "Promo pattern detected: $signalText"
+                isJunk ->
+                    "Low-priority pattern detected"
+                !isJunk && fromUserLearning && signalText.isNotBlank() ->
+                    "Kept via your feedback ($signalText)"
+                !isJunk && signalText.isNotBlank() ->
+                    "Important signal detected: $signalText"
+                else ->
+                    "Standard notification (kept)"
+            }
         }
     }
 
@@ -477,6 +531,6 @@ class OnDeviceNotiAi(
         private const val LEARN_MARGIN = 0.12f
         private const val MAX_LEARN_ITERATIONS = 12
         const val MAX_LEARNED_FEATURES = 2500
+        private val CHANNEL_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
     }
 }
-

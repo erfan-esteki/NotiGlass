@@ -2,6 +2,7 @@ package com.notiglass.app
 
 import android.app.Application
 import com.notiglass.app.data.NotiGlassRepository
+import com.notiglass.app.service.ListenerHealthJobService
 import com.notiglass.app.service.SummaryNotificationManager
 
 class NotiGlassApp : Application() {
@@ -13,6 +14,6 @@ class NotiGlassApp : Application() {
         super.onCreate()
         repository = NotiGlassRepository(this)
         SummaryNotificationManager.ensureChannel(this)
+        ListenerHealthJobService.schedulePeriodicIfNeeded(this)
     }
 }
-

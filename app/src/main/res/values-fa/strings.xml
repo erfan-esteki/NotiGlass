@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NotiGlass</string>
+    <string name="service_name">فیلتر هوشمند NotiGlass</string>
+    <string name="brand_tagline">فیلتر آرام و مدرن Material 3 با هوش مصنوعی ۱۰۰٪ آفلاین</string>
+
+    <!-- Notification channel & compact status notification -->
+    <string name="channel_compact_name">خلاصه وضعیت NotiGlass</string>
+    <string name="channel_compact_desc">نوتیفیکیشن بی‌صدا و اختیاری برای نمایش آمار موارد پاک‌شده</string>
+    <string name="notif_status_perm_missing_title">دسترسی نوتیفیکیشن NotiGlass غیرفعال است</string>
+    <string name="notif_status_perm_missing_body">برای مطالعه شفاف‌سازی و فعال‌سازی فیلتر لمس کنید</string>
+    <string name="notif_status_disconnected_title">اتصال سرویس NotiGlass قطع شده است</string>
+    <string name="notif_status_disconnected_body">برای اتصال مجدد سرویس شنود پس‌زمینه لمس کنید</string>
+    <string name="notif_status_paused_title">فیلتر NotiGlass موقتاً متوقف است</string>
+    <string name="notif_status_paused_body">برای ادامه فیلتر هوشمند لمس کنید</string>
+    <string name="notif_status_battery_title">محدودیت باتری روی NotiGlass فعال است</string>
+    <string name="notif_status_battery_body">سیستم فعالیت پس‌زمینه را محدود کرده؛ برای تنظیم باتری لمس کنید</string>
+    <string name="notif_status_active_clean_title">NotiGlass فعال است • نوار اعلان‌ها تمیز است</string>
+    <string name="notif_status_active_clean_body">هوش مصنوعی داخلی و قوانین شما به‌صورت آفلاین در حال پایش هستند</string>
+    <string name="notif_status_active_count_title">امروز %1$s تبلیغ از %2$s اپ پاک شد</string>
+    <string name="notif_status_active_last_app_body">آخرین مورد: %1$s • برای بررسی و آموزش AI لمس کنید</string>
+    <string name="notif_status_active_default_body">برای مشاهده گزارش و مدیریت قوانین لمس کنید</string>
+
+    <!-- Navigation tabs -->
+    <string name="nav_dashboard">گزارش</string>
+    <string name="nav_feed">فعالیت‌ها</string>
+    <string name="nav_rules">قوانین</string>
+    <string name="nav_ai_settings">هوش و تنظیمات</string>
+
+    <!-- Prominent In-App Disclosure & Onboarding -->
+    <string name="onboarding_badge">۱۰۰٪ آفلاین و خصوصی</string>
+    <string name="onboarding_title">نوار اعلان‌های آرام، بدون از دست دادن پیام‌های مهم</string>
+    <string name="onboarding_subtitle">NotiGlass تبلیغات و اعلان‌های مزاحم را مستقیماً روی گوشی شما از کدهای تایید، پیام‌های شخصی، تراکنش‌های بانکی و پیک‌ها تفکیک می‌کند.</string>
+    <string name="disclosure_card_title">شفاف‌سازی دسترسی نوتیفیکیشن</string>
+    <string name="disclosure_data_accessed_title">NotiGlass به چه داده‌هایی دسترسی دارد؟</string>
+    <string name="disclosure_data_accessed_body">پس از فعال‌سازی، NotiGlass با استفاده از API رسمی NotificationListenerService اطلاعات نوتیفیکیشن‌های ورودی (نام بسته اپ، شناسه کانال، دسته‌بندی، عنوان و متن) را بررسی می‌کند.</string>
+    <string name="disclosure_data_use_title">داده‌ها چگونه استفاده می‌شوند؟</string>
+    <string name="disclosure_data_use_body">تمام قوانین و امتیازدهی هوش مصنوعی کاملاً روی دستگاه شما اجرا می‌شوند. فقط ۵۰ مورد پاک‌شده و ۵۰ مورد مهم اخیر به‌طور موقت روی گوشی نگهداری و بعد از ۷ روز خودکار حذف می‌شوند (و در بکاپ ابری آپلود نمی‌شوند). NotiGlass دسترسی اینترنت ندارد و هیچ داده‌ای را ارسال یا به اشتراک نمی‌گذارد.</string>
+    <string name="disclosure_consent_note">برای تایید شفاف‌سازی و باز شدن تنظیمات دسترسی نوتیفیکیشن، «موافقم و ادامه» را بزنید یا با «فعلاً نه» ابتدا محیط برنامه را ببینید.</string>
+    <string name="disclosure_agree_cta">موافقم و فعال‌سازی دسترسی نوتیفیکیشن</string>
+    <string name="disclosure_agree_only_cta">موافقم و ادامه</string>
+    <string name="disclosure_not_now">فعلاً نه</string>
+    <string name="disclosure_read_privacy">مطالعه سیاست حریم خصوصی</string>
+    <string name="disclosure_modal_title">شفاف‌سازی دسترسی نوتیفیکیشن</string>
+
+    <!-- Dashboard Health States & Recovery -->
+    <string name="health_active_title">سپر هوشمند فعال است</string>
+    <string name="health_active_subtitle">سرویس متصل و در حال فیلتر محلی است. امروز: %1$s پاک‌شده و %2$s مهم.</string>
+    <string name="health_active_idle_subtitle">سرویس متصل و آماده است. هوش مصنوعی و قوانین شما به‌صورت خصوصی در حال پایش نوتیفیکیشن‌ها هستند.</string>
+    <string name="health_paused_title">فیلتر موقتاً متوقف است</string>
+    <string name="health_paused_subtitle">دسترسی سیستم متصل است اما فیلترسازی را متوقف کرده‌اید. هر زمان بخواهید دوباره روشن کنید.</string>
+    <string name="health_perm_missing_title">نیاز به دسترسی نوتیفیکیشن</string>
+    <string name="health_perm_missing_subtitle">دسترسی NotiGlass را در تنظیمات اندروید روشن کنید تا تبلیغات مزاحم پاک شوند.</string>
+    <string name="health_perm_consent_subtitle">پیش از فعال‌سازی دسترسی سیستم، شفاف‌سازی پردازش آفلاین را مطالعه و تایید کنید.</string>
+    <string name="health_disconnected_title">اتصال سرویس توسط سیستم قطع شده است</string>
+    <string name="health_disconnected_subtitle">دسترسی نوتیفیکیشن روشن است اما سیستم‌عامل اتصال سرویس را آزاد کرده. برای اتصال فوری دکمه زیر را بزنید.</string>
+    <string name="health_battery_title">محدودیت باتری در پس‌زمینه</string>
+    <string name="health_battery_subtitle">حالت باتری اپ روی «محدود» (Restricted) قرار دارد و ممکن است هنگام بیکاری سیستم فیلتر متوقف شود. آن را روی بهینه یا نامحدود بگذارید.</string>
+
+    <string name="action_enable_access">فعال‌سازی دسترسی</string>
+    <string name="action_reconnect_now">اتصال مجدد فوری</string>
+    <string name="action_resume_filter">روشن کردن فیلتر</string>
+    <string name="action_open_battery_settings">تنظیمات باتری اپ</string>
+    <string name="action_view_activity">مشاهده پاک‌شده‌ها</string>
+    <string name="action_restricted_settings_help">راهنمای تنظیمات محدودشده اندروید ۱۳+</string>
+    <string name="restricted_settings_body">اگر نسخه را خارج از گوگل‌پلی نصب کرده‌اید و کلید NotiGlass غیرفعال است: وارد تنظیمات گوشی &gt; برنامه‌ها &gt; NotiGlass شوید، منوی سه‌نقطه بالا را بزنید، «اجازه تنظیمات محدودشده» (Allow restricted settings) را انتخاب کنید و برگردید.</string>
+
+    <!-- Dashboard Controls & Metrics -->
+    <string name="master_filter_title">سپر هوشمند نوتیفیکیشن</string>
+    <string name="master_filter_on">فیلترسازی روشن است</string>
+    <string name="master_filter_off">فیلترسازی متوقف است</string>
+    <string name="metric_cleaned_today">پاک‌شده امروز</string>
+    <string name="metric_kept_today">مهم امروز</string>
+    <string name="metric_apps_filtered">اپ‌های فیلترشده</string>
+    <string name="metric_learned_patterns">الگوهای AI</string>
+    <string name="top_apps_title">تفکیک اپلیکیشن‌ها</string>
+    <string name="top_apps_badge">مسدودی کامل فقط به انتخاب شما</string>
+    <string name="top_apps_empty">با دریافت اولین نوتیفیکیشن‌ها، هر اپ با آمار زنده و انتخاب سریع سیاست نمایش داده می‌شود.</string>
+    <string name="app_counts_summary">%1$s پاک • %2$s مهم</string>
+    <string name="policy_smart_ai">هوشمند AI</string>
+    <string name="policy_always_keep">همیشه مهم</string>
+    <string name="policy_always_clean">همیشه پاک</string>
+    <string name="quick_diagnostics_title">سلامت سرویس و حریم خصوصی</string>
+    <string name="quick_diagnostics_body">آخرین اتصال: %1$s • تلاش بازیابی: %2$s • آخرین خروج: %3$s</string>
+    <string name="action_open_diagnostics">عیب‌یابی</string>
+
+    <!-- Notification Activity Feed -->
+    <string name="feed_title">فعالیت نوتیفیکیشن‌ها</string>
+    <string name="feed_subtitle">موارد اخیر تا ۷ روز به‌صورت محلی ذخیره می‌شوند. با یک لمس AI را آموزش دهید یا قانون بسازید.</string>
+    <string name="feed_tab_cleaned">پاک‌شده (%1$s)</string>
+    <string name="feed_tab_kept">مهم‌ها (%1$s)</string>
+    <string name="feed_search_hint">جستجو در عنوان، متن، نام اپ یا دلیل…</string>
+    <string name="feed_chip_all">همه اپ‌ها</string>
+    <string name="feed_empty_no_access_title">دسترسی نوتیفیکیشن غیرفعال است</string>
+    <string name="feed_empty_no_access_body">از تب گزارش دسترسی نوتیفیکیشن را فعال کنید تا NotiGlass اعلان‌های تبلیغاتی را تفکیک کند.</string>
+    <string name="feed_empty_search_title">موردی با این جستجو پیدا نشد</string>
+    <string name="feed_empty_search_body">عبارت جستجو را تغییر دهید یا فیلتر «همه اپ‌ها» را انتخاب کنید.</string>
+    <string name="feed_empty_cleaned_title">هنوز تبلیغی پاک نشده است</string>
+    <string name="feed_empty_cleaned_body">اعلان‌های تبلیغاتی و کم‌اهمیت حذف‌شده اینجا نمایش داده می‌شوند.</string>
+    <string name="feed_empty_kept_title">هنوز اعلان مهمی ثبت نشده است</string>
+    <string name="feed_empty_kept_body">نوتیفیکیشن‌هایی که اجازه نمایش گرفته‌اند برای بررسی و تایید اینجا ثبت می‌شوند.</string>
+    <string name="feed_confidence_label">احتمال تبلیغ: %1$s</string>
+    <string name="feed_btn_mark_important">مهمه — دیگه پاک نکن</string>
+    <string name="feed_btn_confirm_ok">اوکی بود (مهمه)</string>
+    <string name="feed_btn_mark_spam">تبلیغه (پاک کن)</string>
+    <string name="feed_btn_add_rule">ساخت قانون</string>
+
+    <!-- Rules & Per-App Policies Screen -->
+    <string name="rules_title">قوانین و سیاست اپ‌ها</string>
+    <string name="rules_subtitle">قوانین قطعی شما پیش از هوش مصنوعی بررسی می‌شوند. قوانین نگهداری همیشه اولویت دارند.</string>
+    <string name="rules_tab_custom">قوانین کلمه‌ای (%1$s)</string>
+    <string name="rules_tab_apps">سیاست اپ‌ها (%1$s)</string>
+    <string name="rules_add_fab">قانون جدید</string>
+    <string name="rules_empty_title">هنوز قانونی ثبت نشده است</string>
+    <string name="rules_empty_body">یک قانون کلمه‌ای یا مخصوص اپ بسازید تا پیام‌های حساس (مثل کد تایید، پیک یا پیام‌های خاص) همیشه حفظ یا پاک شوند.</string>
+    <string name="rules_scope_all_apps">همه اپلیکیشن‌ها</string>
+    <string name="rules_keyword_label">شامل عبارت: «%1$s»</string>
+    <string name="rules_any_text">هر متنی از این اپ</string>
+    <string name="rules_dialog_create_title">ایجاد قانون فیلتر</string>
+    <string name="rules_dialog_edit_title">ویرایش قانون فیلتر</string>
+    <string name="rules_field_name">عنوان قانون (اختیاری)</string>
+    <string name="rules_field_keyword">کلمه یا عبارت کلیدی</string>
+    <string name="rules_field_keyword_hint">مثلاً: کد تایید، تخفیف، پیک</string>
+    <string name="rules_field_app_scope">اپلیکیشن هدف</string>
+    <string name="rules_action_label">نتیجه قانون</string>
+    <string name="rules_action_keep">همیشه نگه دار</string>
+    <string name="rules_action_clean">همیشه پاک کن</string>
+    <string name="rules_validation_error">یک کلمه کلیدی بنویسید یا یک اپلیکیشن مشخص انتخاب کنید.</string>
+    <string name="rules_save">ذخیره قانون</string>
+    <string name="rules_cancel">انصراف</string>
+    <string name="rules_delete">حذف</string>
+    <string name="app_picker_title">انتخاب اپلیکیشن</string>
+    <string name="app_picker_search">جستجوی اپلیکیشن…</string>
+    <string name="app_policies_search_hint">جستجوی اپ برای تعیین سیاست…</string>
+    <string name="app_policies_empty">هنوز اپلیکیشنی یافت نشد. اپ‌های نصب‌شده و اپ‌های تاریخچه اینجا ظاهر می‌شوند.</string>
+
+    <!-- AI Brain, Preferences & Diagnostics Screen -->
+    <string name="ai_title">آزمایشگاه AI و تنظیمات</string>
+    <string name="ai_subtitle">تنظیم دقت هوش مصنوعی، تست زنده نمونه، شخصی‌سازی ظاهر و بررسی سلامت سرویس</string>
+    <string name="ai_sensitivity_title">حساسیت تشخیص تبلیغات</string>
+    <string name="ai_threshold_badge">آستانه %1$s</string>
+    <string name="ai_preset_strict">سخت‌گیر</string>
+    <string name="ai_preset_balanced">متعادل</string>
+    <string name="ai_preset_cautious">محتاط</string>
+    <string name="ai_lab_title">آزمایشگاه زنده هوش مصنوعی</string>
+    <string name="ai_lab_app_label">نام بسته اپلیکیشن نمونه</string>
+    <string name="ai_lab_title_label">عنوان نوتیفیکیشن نمونه</string>
+    <string name="ai_lab_text_label">متن نوتیفیکیشن نمونه</string>
+    <string name="ai_lab_default_app">com.digikala.app</string>
+    <string name="ai_lab_default_title">تخفیف ۵۰٪ شگفت‌انگیز امروز 🔥</string>
+    <string name="ai_lab_default_text">فقط امروز کد تخفیف ویژه ارسال رایگان رو از دست نده!</string>
+    <string name="ai_lab_sample_promo">بارگذاری نمونه تبلیغ</string>
+    <string name="ai_lab_sample_important">بارگذاری نمونه مهم</string>
+    <string name="ai_lab_important_title">سفارش شما تحویل پیک شد</string>
+    <string name="ai_lab_important_text">کد تایید تحویل مرسوله: 482910 — راننده تا ۱۰ دقیقه دیگر می‌رسد</string>
+    <string name="ai_lab_run_test">تحلیل آفلاین</string>
+    <string name="ai_lab_verdict_clean">تصمیم: پاک می‌شود (تبلیغ / کم‌اهمیت)</string>
+    <string name="ai_lab_verdict_keep">تصمیم: حفظ می‌شود (مهم)</string>
+    <string name="ai_lab_score_line">امتیاز %1$s • %2$s</string>
+
+    <string name="settings_appearance_title">ظاهر و زبان برنامه</string>
+    <string name="settings_theme_label">پوسته</string>
+    <string name="settings_theme_system">سیستم</string>
+    <string name="settings_theme_dark">تیره</string>
+    <string name="settings_theme_light">روشن</string>
+    <string name="settings_dynamic_color">رنگ پویا (Material You)</string>
+    <string name="settings_dynamic_color_desc">هماهنگی خودکار با رنگ والپیپر در اندروید ۱۲ به بالا</string>
+    <string name="settings_language_label">زبان برنامه</string>
+    <string name="settings_lang_system">سیستم</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_fa">فارسی</string>
+    <string name="settings_compact_summary">نوتیفیکیشن خلاصه وضعیت</string>
+    <string name="settings_compact_summary_desc">نمایش یک کارت خلاصه بی‌صدا در نوار اعلان گوشی</string>
+    <string name="settings_grant_post_notif">تایید مجوز نمایش اعلان</string>
+
+    <string name="diagnostics_title">سلامت سرویس و گزارش عیب‌یابی</string>
+    <string name="diagnostics_subtitle">هیچ عنوان، متن یا محتوای نوتیفیکیشنی هرگز در این گزارش ثبت نمی‌شود.</string>
+    <string name="diagnostics_perm_row">دسترسی نوتیفیکیشن</string>
+    <string name="diagnostics_binding_row">اتصال سرویس سیستم</string>
+    <string name="diagnostics_battery_row">وضعیت باتری پس‌زمینه</string>
+    <string name="diagnostics_exit_row">آخرین دلیل خروج سیستم</string>
+    <string name="diagnostics_last_conn_row">آخرین اتصال موفق</string>
+    <string name="diagnostics_events_toggle">رویدادهای اخیر بازیابی (%1$s)</string>
+    <string name="diagnostics_no_events">هنوز رویداد اتصال یا بازیابی ثبت نشده است.</string>
+    <string name="status_granted">فعال</string>
+    <string name="status_missing">غیرفعال</string>
+    <string name="status_connected">متصل</string>
+    <string name="status_disconnected">قطع‌شده</string>
+    <string name="status_restricted">محدودشده</string>
+    <string name="status_unrestricted">نامحدود</string>
+    <string name="status_optimized">بهینه استاندارد</string>
+    <string name="time_never">ثبت نشده</string>
+
+    <string name="data_privacy_title">داده‌ها، حریم خصوصی و بازنشانی</string>
+    <string name="data_learned_count">حافظه AI محلی: %1$s الگوی یادگرفته‌شده</string>
+    <string name="btn_clear_history">پاک کردن تاریخچه فعالیت‌ها</string>
+    <string name="btn_reset_ai">ریست حافظه AI</string>
+    <string name="btn_privacy_policy">سیاست حریم خصوصی</string>
+    <string name="btn_open_source_license">مجوز MIT</string>
+
+    <string name="confirm_clear_title">تاریخچه نوتیفیکیشن‌ها پاک شود؟</string>
+    <string name="confirm_clear_body">پیش‌نمایش نوتیفیکیشن‌ها و آمار روزانه از حافظه گوشی حذف می‌شوند. قوانین و حافظه یادگیری هوش مصنوعی دست‌نخورده باقی می‌مانند.</string>
+    <string name="confirm_reset_ai_title">حافظه یادگیری AI بازنشانی شود؟</string>
+    <string name="confirm_reset_ai_body">تمام وزن‌های یادگرفته‌شده از بازخورد شما پاک می‌شوند و مدل به تنظیمات اولیه برمی‌گردد. قوانین دستی شما حفظ می‌شوند.</string>
+    <string name="btn_confirm">تایید</string>
+    <string name="btn_close">بستن</string>
+
+    <!-- Toasts / Snackbars -->
+    <string name="toast_rebind_requested">درخواست اتصال مجدد سرویس به سیستم‌عامل ارسال شد.</string>
+    <string name="toast_feedback_important">یاد گرفتم! موارد مشابه از %1$s حفظ می‌شوند.</string>
+    <string name="toast_feedback_spam">یاد گرفتم! موارد مشابه از %1$s پاک می‌شوند.</string>
+    <string name="toast_feedback_already">این بازخورد قبلاً ثبت شده بود.</string>
+    <string name="toast_rule_saved">قانون فیلتر ذخیره شد.</string>
+    <string name="toast_rule_deleted">قانون حذف شد.</string>
+    <string name="toast_policy_updated">سیاست فیلتر برای %1$s به‌روزرسانی شد.</string>
+    <string name="toast_history_cleared">تاریخچه محلی فعالیت‌ها پاک شد.</string>
+    <string name="toast_ai_reset">حافظه هوش مصنوعی به حالت اولیه برگشت.</string>
+
+    <!-- In-App Privacy Policy & License text -->
+    <string name="privacy_policy_in_app_text">خلاصه سیاست حریم خصوصی NotiGlass\n\n۱. عدم جمع‌آوری یا ارسال داده\nNotiGlass به‌صورت ۱۰۰٪ آفلاین روی دستگاه شما کار می‌کند. این برنامه دسترسی INTERNET ندارد، هیچ SDK تبلیغاتی یا تحلیلی استفاده نمی‌کند و هیچ متن نوتیفیکیشن، لیست اپ یا گزارش تشخیصی را به بیرون از گوشی ارسال نمی‌کند.\n\n۲. هدف دسترسی نوتیفیکیشن\nپس از تایید شما و فعال‌سازی دسترسی نوتیفیکیشن، برنامه اعلان‌های ورودی را صرفاً برای تشخیص تبلیغات و اجرای قوانین شخصی شما به‌صورت آنی پردازش می‌کند.\n\n۳. نگهداری محلی و حذف از بکاپ ابری\nحداکثر ۵۰ اعلان پاک‌شده و ۵۰ اعلان مهم اخیر به‌صورت موقت در پایگاه داده خصوصی (notiglass.db) نگهداری و بعد از ۷ روز خودکار حذف می‌شوند. این پایگاه داده از بکاپ ابری و انتقال دستگاه مستثنی شده است.\n\n۴. کنترل کامل کاربر\nهر زمان می‌توانید تاریخچه را پاک کنید، حافظه AI را ریست کنید، فیلتر را متوقف کنید یا دسترسی نوتیفیکیشن را در تنظیمات اندروید ببندید.</string>
+    <string name="license_in_app_text">MIT License\n\nCopyright &#169; 2026 erfan-esteki and NotiGlass contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_health_icon">نشانگر وضعیت فیلتر</string>
+    <string name="cd_search_clear">پاک کردن متن جستجو</string>
+    <string name="cd_delete_rule">حذف قانون %1$s</string>
+    <string name="cd_edit_rule">ویرایش قانون %1$s</string>
+</resources>

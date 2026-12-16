@@ -1,17 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00F0FF"
-        android:pathData="M54,26L30,36v18.5c0,15.4 10.2,29.7 24,33.5 13.8,-3.8 24,-18.1 24,-33.5V36L54,26z" />
-    <path
-        android:fillColor="#080D1A"
-        android:pathData="M54,32L36,39.5v14.8c0,11.6 7.7,22.4 18,25.5 10.3,-3.1 18,-13.9 18,-25.5V39.5L54,32z" />
-    <path
-        android:fillColor="#A855F7"
-        android:pathData="M54,42l3.2,8.8L66,54l-8.8,3.2L54,66l-3.2,-8.8L42,54l8.8,-3.2z" />
-</vector>
 
+    <!-- Bell top crown finial -->
+    <path
+        android:fillColor="#FFE0F2FE"
+        android:pathData="M54,26.5a4,4 0,1 1,0 8a4,4 0,1 1,0 -8z" />
+
+    <!-- Upper notification bell dome -->
+    <path android:pathData="M54,32 C45.2,32 39.2,37.6 38,45.2 C37.3,49 35.5,50.8 33.5,52 L74.5,52 C72.5,50.8 70.7,49 70,45.2 C68.8,37.6 62.8,32 54,32 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="52"
+                android:startX="54"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFCCECFD" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft shadow under glass filter lens -->
+    <path
+        android:fillColor="#8C040C1E"
+        android:pathData="M32.5,53.6h43a5.5,5.5 0,0 1,5.5 5.5v0a5.5,5.5 0,0 1,-5.5 5.5h-43a5.5,5.5 0,0 1,-5.5 -5.5v0a5.5,5.5 0,0 1,5.5 -5.5z" />
+
+    <!-- Frosted cyan-mint glass filter prism bar -->
+    <path android:pathData="M32.5,52h43a5.5,5.5 0,0 1,5.5 5.5v0a5.5,5.5 0,0 1,-5.5 5.5h-43a5.5,5.5 0,0 1,-5.5 -5.5v0a5.5,5.5 0,0 1,5.5 -5.5z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="81"
+                android:endY="63"
+                android:startX="27"
+                android:startY="52"
+                android:type="linear">
+                <item android:color="#F27DD3FC" android:offset="0.0" />
+                <item android:color="#F238BDF8" android:offset="0.45" />
+                <item android:color="#F22DD4BF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glass prism rim specular stroke -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32.5,52.45h43a5.05,5.05 0,0 1,5.05 5.05v0a5.05,5.05 0,0 1,-5.05 5.05h-43a5.05,5.05 0,0 1,-5.05 -5.05v0a5.05,5.05 0,0 1,5.05 -5.05z"
+        android:strokeColor="#C8E0F2FE"
+        android:strokeWidth="0.95" />
+
+    <!-- Filtered signal clapper outer glow -->
+    <path
+        android:fillColor="#402DD4BF"
+        android:pathData="M54,64.5a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z" />
+
+    <!-- Filtered pure signal jewel -->
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M54,67.8a5.7,5.7 0,1 1,0 11.4a5.7,5.7 0,1 1,0 -11.4z" />
+
+    <!-- Specular glint on signal jewel -->
+    <path
+        android:fillColor="#D7E0FCF6"
+        android:pathData="M52.4,69.5a2,2 0,1 1,0 4a2,2 0,1 1,0 -4z" />
+</vector>

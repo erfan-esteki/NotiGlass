@@ -1,5 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NotiGlass</string>
-    <string name="service_name">فیلتر هوشمند NotiGlass</string>
-</resources>
+    <string name="service_name">NotiGlass Smart Filter</string>
+    <string name="brand_tagline">Calm Material 3 notification filter with 100%% on-device AI</string>
 
+    <!-- Notification channel & compact status notification -->
+    <string name="channel_compact_name">NotiGlass Status Summary</string>
+    <string name="channel_compact_desc">Optional quiet status summary showing cleaned notifications</string>
+    <string name="notif_status_perm_missing_title">NotiGlass needs Notification Access</string>
+    <string name="notif_status_perm_missing_body">Tap to review disclosure and enable notification filtering</string>
+    <string name="notif_status_disconnected_title">NotiGlass listener disconnected</string>
+    <string name="notif_status_disconnected_body">Tap to reconnect the background notification listener</string>
+    <string name="notif_status_paused_title">NotiGlass filtering is paused</string>
+    <string name="notif_status_paused_body">Tap to resume smart notification filtering</string>
+    <string name="notif_status_battery_title">NotiGlass is battery-restricted</string>
+    <string name="notif_status_battery_body">System restricted background activity; tap for battery settings</string>
+    <string name="notif_status_active_clean_title">NotiGlass active • Notification shade is clean</string>
+    <string name="notif_status_active_clean_body">On-device AI and rules are filtering spam notifications locally</string>
+    <string name="notif_status_active_count_title">%1$s spam cleaned across %2$s apps today</string>
+    <string name="notif_status_active_last_app_body">Latest cleaned: %1$s • Tap to review or train AI</string>
+    <string name="notif_status_active_default_body">Tap to review cleaned notifications and adjust rules</string>
+
+    <!-- Navigation tabs -->
+    <string name="nav_dashboard">Overview</string>
+    <string name="nav_feed">Activity</string>
+    <string name="nav_rules">Rules</string>
+    <string name="nav_ai_settings">AI &amp; Settings</string>
+
+    <!-- Prominent In-App Disclosure & Onboarding -->
+    <string name="onboarding_badge">100%% Offline &amp; Private</string>
+    <string name="onboarding_title">Calm your notification shade without missing what matters</string>
+    <string name="onboarding_subtitle">NotiGlass separates promotional spam from OTP codes, deliveries, bank alerts, and personal messages directly on your phone.</string>
+    <string name="disclosure_card_title">Notification Access Disclosure</string>
+    <string name="disclosure_data_accessed_title">What data NotiGlass accesses</string>
+    <string name="disclosure_data_accessed_body">When enabled, NotiGlass uses Android\'s NotificationListenerService API to read incoming notification metadata (app package name, notification channel, category, title, and message body).</string>
+    <string name="disclosure_data_use_title">How your data is used</string>
+    <string name="disclosure_data_use_body">All rule checks and on-device AI scoring run locally inside your device. Only the latest 50 cleaned and 50 kept previews are temporarily cached in local storage (auto-deleted after 7 days and excluded from cloud backups). NotiGlass has no internet permission and never collects, transmits, or shares any data off your device.</string>
+    <string name="disclosure_consent_note">Tap \"I Agree &amp; Continue\" to grant consent and open Android Notification Access settings, or \"Not Now\" to explore the app first.</string>
+    <string name="disclosure_agree_cta">I Agree &amp; Enable Notification Access</string>
+    <string name="disclosure_agree_only_cta">I Agree &amp; Continue</string>
+    <string name="disclosure_not_now">Not Now</string>
+    <string name="disclosure_read_privacy">Read Privacy Policy</string>
+    <string name="disclosure_modal_title">Prominent Disclosure: Notification Access</string>
+
+    <!-- Dashboard Health States & Recovery -->
+    <string name="health_active_title">Smart Filter Active</string>
+    <string name="health_active_subtitle">Listener bound and filtering locally. Today: %1$s cleaned, %2$s kept.</string>
+    <string name="health_active_idle_subtitle">Listener bound and ready. On-device AI and rules are monitoring incoming notifications privately.</string>
+    <string name="health_paused_title">Filtering Paused</string>
+    <string name="health_paused_subtitle">Notification listener is connected, but you paused filtering. Turn the switch back on anytime.</string>
+    <string name="health_perm_missing_title">Notification Access Required</string>
+    <string name="health_perm_missing_subtitle">Grant Notification Access in Android Settings so NotiGlass can filter promotional clutter.</string>
+    <string name="health_perm_consent_subtitle">Review and accept the on-device Notification Access disclosure before enabling system access.</string>
+    <string name="health_disconnected_title">Listener Disconnected by System</string>
+    <string name="health_disconnected_subtitle">Permission is granted, but Android unbound the listener service. Tap Reconnect Now to rebind immediately.</string>
+    <string name="health_battery_title">Background Activity Restricted</string>
+    <string name="health_battery_subtitle">Android\'s battery setting is set to Restricted, which can pause filtering after idle periods. Switch battery usage to Optimized or Unrestricted.</string>
+
+    <string name="action_enable_access">Enable Access</string>
+    <string name="action_reconnect_now">Reconnect Now</string>
+    <string name="action_resume_filter">Resume Filter</string>
+    <string name="action_open_battery_settings">App Battery Settings</string>
+    <string name="action_view_activity">View Cleaned</string>
+    <string name="action_restricted_settings_help">Android 13+ Restricted Settings Tip</string>
+    <string name="restricted_settings_body">If the NotiGlass switch is grayed out when sideloaded (outside Google Play), open Android Settings &gt; Apps &gt; NotiGlass &gt; tap the top-right 3-dot menu &gt; \"Allow restricted settings\", then return to Notification Access.</string>
+
+    <!-- Dashboard Controls & Metrics -->
+    <string name="master_filter_title">Smart Notification Shield</string>
+    <string name="master_filter_on">Filtering enabled</string>
+    <string name="master_filter_off">Filtering paused</string>
+    <string name="metric_cleaned_today">Cleaned Today</string>
+    <string name="metric_kept_today">Kept Today</string>
+    <string name="metric_apps_filtered">Filtered Apps</string>
+    <string name="metric_learned_patterns">AI Patterns</string>
+    <string name="top_apps_title">Per-App Breakdown</string>
+    <string name="top_apps_badge">Never blocks whole apps by default</string>
+    <string name="top_apps_empty">Once notifications arrive, each app appears here with live counts and 1-tap policy controls.</string>
+    <string name="app_counts_summary">%1$s cleaned • %2$s kept</string>
+    <string name="policy_smart_ai">Smart AI</string>
+    <string name="policy_always_keep">Always Keep</string>
+    <string name="policy_always_clean">Always Clean</string>
+    <string name="quick_diagnostics_title">Health &amp; Privacy</string>
+    <string name="quick_diagnostics_body">Last connected: %1$s • Rebinds: %2$s • Last OS exit: %3$s</string>
+    <string name="action_open_diagnostics">Diagnostics</string>
+
+    <!-- Notification Activity Feed -->
+    <string name="feed_title">Notification Activity</string>
+    <string name="feed_subtitle">Recent items kept locally for up to 7 days. Train the AI or create an instant rule from any card.</string>
+    <string name="feed_tab_cleaned">Cleaned (%1$s)</string>
+    <string name="feed_tab_kept">Important (%1$s)</string>
+    <string name="feed_search_hint">Search title, text, app, or reason…</string>
+    <string name="feed_chip_all">All Apps</string>
+    <string name="feed_empty_no_access_title">Notification Access is Off</string>
+    <string name="feed_empty_no_access_body">Enable Notification Access from Overview so NotiGlass can start separating promotional clutter from important alerts.</string>
+    <string name="feed_empty_search_title">No Matching Notifications</string>
+    <string name="feed_empty_search_body">Try clearing your search query or selecting All Apps.</string>
+    <string name="feed_empty_cleaned_title">No Spam Cleaned Yet</string>
+    <string name="feed_empty_cleaned_body">Promotional and low-priority notifications removed by NotiGlass will appear here.</string>
+    <string name="feed_empty_kept_title">No Important Notifications Logged Yet</string>
+    <string name="feed_empty_kept_body">Notifications allowed through to your status bar will appear here for quick confirmation.</string>
+    <string name="feed_confidence_label">Spam score: %1$s</string>
+    <string name="feed_btn_mark_important">Important — Don\'t Clean</string>
+    <string name="feed_btn_confirm_ok">Looks Important</string>
+    <string name="feed_btn_mark_spam">Mark as Spam</string>
+    <string name="feed_btn_add_rule">Add Rule</string>
+
+    <!-- Rules & Per-App Policies Screen -->
+    <string name="rules_title">Rules &amp; App Policies</string>
+    <string name="rules_subtitle">Deterministic overrides checked before AI scoring. Keep rules always take priority over Clean rules.</string>
+    <string name="rules_tab_custom">Keyword Rules (%1$s)</string>
+    <string name="rules_tab_apps">App Policies (%1$s)</string>
+    <string name="rules_add_fab">New Rule</string>
+    <string name="rules_empty_title">No Custom Rules Yet</string>
+    <string name="rules_empty_body">Create a keyword or per-app rule to guarantee specific alerts (such as OTPs, deliveries, or VIP senders) are always kept or always cleaned.</string>
+    <string name="rules_scope_all_apps">All Apps</string>
+    <string name="rules_keyword_label">Contains: \"%1$s\"</string>
+    <string name="rules_any_text">Any notification text</string>
+    <string name="rules_dialog_create_title">Create Filter Rule</string>
+    <string name="rules_dialog_edit_title">Edit Filter Rule</string>
+    <string name="rules_field_name">Rule name (optional)</string>
+    <string name="rules_field_keyword">Keyword or phrase</string>
+    <string name="rules_field_keyword_hint">e.g. verification code, sale, driver</string>
+    <string name="rules_field_app_scope">Target app</string>
+    <string name="rules_action_label">Rule action</string>
+    <string name="rules_action_keep">Always Keep</string>
+    <string name="rules_action_clean">Always Clean</string>
+    <string name="rules_validation_error">Enter a keyword or choose a specific app so the rule is not blank.</string>
+    <string name="rules_save">Save Rule</string>
+    <string name="rules_cancel">Cancel</string>
+    <string name="rules_delete">Delete</string>
+    <string name="app_picker_title">Choose Target App</string>
+    <string name="app_picker_search">Search installed apps…</string>
+    <string name="app_policies_search_hint">Search apps to set Keep / Clean / AI…</string>
+    <string name="app_policies_empty">No visible launchable apps found yet. Launchable apps and apps from notification history appear here.</string>
+
+    <!-- AI Brain, Preferences & Diagnostics Screen -->
+    <string name="ai_title">AI Lab &amp; Settings</string>
+    <string name="ai_subtitle">Tune on-device filtering sensitivity, test samples live, customize appearance, and inspect service health.</string>
+    <string name="ai_sensitivity_title">Spam Sensitivity</string>
+    <string name="ai_threshold_badge">Threshold %1$s</string>
+    <string name="ai_preset_strict">Strict</string>
+    <string name="ai_preset_balanced">Balanced</string>
+    <string name="ai_preset_cautious">Cautious</string>
+    <string name="ai_lab_title">Live On-Device Test Lab</string>
+    <string name="ai_lab_app_label">Test package name</string>
+    <string name="ai_lab_title_label">Sample notification title</string>
+    <string name="ai_lab_text_label">Sample notification text</string>
+    <string name="ai_lab_default_app">com.shop.example</string>
+    <string name="ai_lab_default_title">50%% Flash Sale Today Only 🔥</string>
+    <string name="ai_lab_default_text">Use promo code SAVE50 at checkout for free shipping!</string>
+    <string name="ai_lab_sample_promo">Load Promo Sample</string>
+    <string name="ai_lab_sample_important">Load Important Sample</string>
+    <string name="ai_lab_important_title">Your package was delivered</string>
+    <string name="ai_lab_important_text">Verification code: 482910 — your driver arrived outside.</string>
+    <string name="ai_lab_run_test">Evaluate Locally</string>
+    <string name="ai_lab_verdict_clean">Decision: Cleaned (Spam / Low Priority)</string>
+    <string name="ai_lab_verdict_keep">Decision: Kept (Important)</string>
+    <string name="ai_lab_score_line">Score %1$s • %2$s</string>
+
+    <string name="settings_appearance_title">Appearance &amp; Language</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_dynamic_color">Material You Dynamic Color</string>
+    <string name="settings_dynamic_color_desc">Match system wallpaper palette on Android 12+</string>
+    <string name="settings_language_label">App Language</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_fa">فارسی</string>
+    <string name="settings_compact_summary">Compact Status Notification</string>
+    <string name="settings_compact_summary_desc">Optional quiet summary card in your notification shade</string>
+    <string name="settings_grant_post_notif">Allow Notification Permission</string>
+
+    <string name="diagnostics_title">Service Health &amp; Diagnostics</string>
+    <string name="diagnostics_subtitle">Zero notification titles, bodies, or third-party app contents are ever logged here.</string>
+    <string name="diagnostics_perm_row">Notification Access</string>
+    <string name="diagnostics_binding_row">Listener Binding</string>
+    <string name="diagnostics_battery_row">Background Battery Mode</string>
+    <string name="diagnostics_exit_row">Last Process Exit Reason</string>
+    <string name="diagnostics_last_conn_row">Last Connected</string>
+    <string name="diagnostics_events_toggle">Recent Recovery Events (%1$s)</string>
+    <string name="diagnostics_no_events">No lifecycle or recovery events recorded yet.</string>
+    <string name="status_granted">Granted</string>
+    <string name="status_missing">Missing</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_restricted">Restricted</string>
+    <string name="status_unrestricted">Unrestricted</string>
+    <string name="status_optimized">Standard Optimized</string>
+    <string name="time_never">Never</string>
+
+    <string name="data_privacy_title">Data, Privacy &amp; Reset</string>
+    <string name="data_learned_count">Local AI memory: %1$s learned signals</string>
+    <string name="btn_clear_history">Clear Activity History</string>
+    <string name="btn_reset_ai">Reset AI Memory</string>
+    <string name="btn_privacy_policy">Privacy Policy</string>
+    <string name="btn_open_source_license">MIT License</string>
+
+    <string name="confirm_clear_title">Clear notification history?</string>
+    <string name="confirm_clear_body">This permanently deletes saved notification previews and daily counts from your device. Your rules and AI learning weights are preserved.</string>
+    <string name="confirm_reset_ai_title">Reset AI learning memory?</string>
+    <string name="confirm_reset_ai_body">This clears all locally learned spam/important weights and returns the classifier to factory defaults. Your custom rules remain intact.</string>
+    <string name="btn_confirm">Confirm</string>
+    <string name="btn_close">Close</string>
+
+    <!-- Toasts / Snackbars -->
+    <string name="toast_rebind_requested">Requested immediate listener rebind from Android.</string>
+    <string name="toast_feedback_important">Learned! Similar alerts from %1$s will be kept.</string>
+    <string name="toast_feedback_spam">Learned! Similar alerts from %1$s will be cleaned.</string>
+    <string name="toast_feedback_already">Already recorded with that feedback.</string>
+    <string name="toast_rule_saved">Filter rule saved.</string>
+    <string name="toast_rule_deleted">Filter rule deleted.</string>
+    <string name="toast_policy_updated">Updated filter policy for %1$s.</string>
+    <string name="toast_history_cleared">Local activity history cleared.</string>
+    <string name="toast_ai_reset">AI learning memory reset to defaults.</string>
+
+    <!-- In-App Privacy Policy & License text -->
+    <string name="privacy_policy_in_app_text">NotiGlass Privacy Policy Summary\n\n1. Zero Data Collection or Sharing\nNotiGlass operates 100%% offline on your Android device. The app does not request the INTERNET permission, contains zero analytics, advertising, or crash-reporting SDKs, and never transmits notification content, installed app lists, or diagnostics off your device.\n\n2. Notification Access Usage\nWhen you consent and enable Notification Access, NotiGlass reads incoming notifications in real time solely to classify and dismiss promotional clutter according to your rules and on-device AI model.\n\n3. Local Retention &amp; Cloud Backup Exclusion\nUp to 50 recent cleaned and 50 recent kept notifications are stored locally in app-private storage (notiglass.db) for review and training, and automatically expire after 7 days. The SQLite database is explicitly excluded from Android Cloud Backup and Device-to-Device transfer.\n\n4. Your Control\nYou can clear activity history, delete rules, reset AI memory, pause filtering, or revoke Notification Access in Android Settings at any time.</string>
+    <string name="license_in_app_text">MIT License\n\nCopyright &#169; 2026 erfan-esteki and NotiGlass contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_health_icon">Filter status indicator</string>
+    <string name="cd_search_clear">Clear search text</string>
+    <string name="cd_delete_rule">Delete rule %1$s</string>
+    <string name="cd_edit_rule">Edit rule %1$s</string>
+</resources>

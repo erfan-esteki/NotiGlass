@@ -1,20 +1,16 @@
 package com.notiglass.app.service
 
 import android.app.Notification
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
-import android.os.Build
-import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.core.os.BundleCompat
 import com.notiglass.app.NotiGlassApp
+import com.notiglass.app.ai.RuleEvaluator
 import com.notiglass.app.ai.TextNormalizer
-import com.notiglass.app.data.DailySummaryStats
-import com.notiglass.app.data.NotiGlassRepository
 import com.notiglass.app.data.NotificationDecision
 import com.notiglass.app.data.NotificationRecord
 import com.notiglass.app.data.UpsertOutcome
@@ -25,8 +21,12 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * سرویس پس‌زمینه پایدار اندروید با Foreground Service واقعی، حذف تکرار دوشاخصی در RAM،
- * محافظت سراسری در برابر خطا، استخراج کامل متن نوتیفیکیشن و کش نام اپلیکیشن‌ها.
+ * System-bound NotificationListenerService.
+ * - Uses native OS binding (no abusive always-on Foreground Service).
+ * - Guards instanceRef identity on disconnect/destroy so overlapping service recreations never
+ *   falsely mark the active listener as disconnected.
+ * - Offloads AI/Rule evaluation, deduplication, and SQLite persistence onto the single-threaded
+ *   repository queue so Android's binder thread never blocks.
  */
 class NotiGlassListenerService : NotificationListenerService() {
 
@@ -34,6 +34,19 @@ class NotiGlassListenerService : NotificationListenerService() {
         val contentHash: String,
         val timestamp: Long,
         val wasJunk: Boolean
+    )
+
+    private data class PostedSnapshot(
+        val sbnKey: String,
+        val pkg: String,
+        val appName: String,
+        val channelId: String,
+        val category: String,
+        val groupKey: String?,
+        val isGroup: Boolean,
+        val title: String,
+        val bodyText: String,
+        val postTime: Long
     )
 
     private val ignoredPackages = setOf(
@@ -49,7 +62,7 @@ class NotiGlassListenerService : NotificationListenerService() {
     private val criticalCategories = setOf(
         Notification.CATEGORY_CALL,
         Notification.CATEGORY_ALARM,
-        Notification.CATEGORY_NAVIGATION,
+        "navigation",
         Notification.CATEGORY_TRANSPORT,
         Notification.CATEGORY_PROGRESS,
         "stopwatch",
@@ -60,20 +73,23 @@ class NotiGlassListenerService : NotificationListenerService() {
     private val recentByContent = ConcurrentHashMap<String, SeenEntry>()
     private val appNameCache = ConcurrentHashMap<String, String>()
 
-    @Volatile
-    private var isInForeground = false
-
     override fun onListenerConnected() {
         super.onListenerConnected()
         instanceRef = WeakReference(this)
         _isServiceConnected.value = true
 
+        val appCtx = applicationContext
         val repo = (application as NotiGlassApp).repository
+        repo.markListenerConnected()
+        ListenerHealthJobService.schedulePeriodicIfNeeded(appCtx)
+
         repo.refreshAllAsync { loadedStats ->
-            syncForegroundNotification(
+            val snapshot = ListenerRecovery.buildHealthSnapshot(appCtx)
+            repo.updateHealthSnapshot(snapshot)
+            SummaryNotificationManager.updateCompactLog(
+                context = appCtx,
                 stats = loadedStats,
-                lastCleanedApp = null,
-                isFilterActive = repo.isFilterEnabled.value,
+                healthState = snapshot.state,
                 showCompactLog = repo.showCompactLog.value
             )
         }
@@ -81,16 +97,37 @@ class NotiGlassListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        instanceRef = null
-        _isServiceConnected.value = false
-        isInForeground = false
-        requestServiceRebind(this)
+        if (instanceRef?.get() === this) {
+            instanceRef = null
+            _isServiceConnected.value = false
+        }
+
+        val appCtx = applicationContext
+        val repo = (application as? NotiGlassApp)?.repository
+        repo?.markListenerDisconnected()
+
+        if (repo == null || (repo.hasAcceptedDisclosure.value && ListenerRecovery.isNotificationAccessGranted(appCtx))) {
+            ListenerRecovery.requestSimpleRebind(appCtx)
+            ListenerHealthJobService.scheduleDelayedRebind(appCtx, 3_000L)
+        }
+
+        if (repo != null) {
+            val snapshot = ListenerRecovery.buildHealthSnapshot(appCtx)
+            repo.updateHealthSnapshot(snapshot)
+            SummaryNotificationManager.updateCompactLog(
+                context = appCtx,
+                stats = repo.stats.value,
+                healthState = snapshot.state,
+                showCompactLog = repo.showCompactLog.value
+            )
+        }
     }
 
     override fun onDestroy() {
-        instanceRef = null
-        _isServiceConnected.value = false
-        isInForeground = false
+        if (instanceRef?.get() === this) {
+            instanceRef = null
+            _isServiceConnected.value = false
+        }
         super.onDestroy()
     }
 
@@ -110,10 +147,12 @@ class NotiGlassListenerService : NotificationListenerService() {
         val notification = sbn.notification ?: return
         val flags = notification.flags
 
-        if (sbn.isOngoing ||
+        if (!sbn.isClearable ||
+            sbn.isOngoing ||
             (flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
             (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0 ||
-            (flags and Notification.FLAG_GROUP_SUMMARY) != 0
+            (flags and Notification.FLAG_GROUP_SUMMARY) != 0 ||
+            (flags and Notification.FLAG_NO_CLEAR) != 0
         ) {
             return
         }
@@ -122,6 +161,8 @@ class NotiGlassListenerService : NotificationListenerService() {
         if (category in criticalCategories) return
 
         val extras = notification.extras ?: return
+        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
+
         val titleBig = extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString().orEmpty().trim()
         val titleNormal = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         val title = titleBig.ifBlank { titleNormal }
@@ -147,106 +188,98 @@ class NotiGlassListenerService : NotificationListenerService() {
         if (title.isBlank() && bodyText.isBlank()) return
 
         val repo = (application as NotiGlassApp).repository
-        if (!repo.isFilterEnabled.value) return
+        if (!repo.hasAcceptedDisclosure.value || !repo.isFilterEnabled.value) return
+
+        val channelId = notification.channelId.orEmpty()
+        val appInfoExtra = BundleCompat.getParcelable(extras, "android.appInfo", ApplicationInfo::class.java)
+        val snapshot = PostedSnapshot(
+            sbnKey = sbn.key,
+            pkg = pkg,
+            appName = resolveAppName(pkg, appInfoExtra),
+            channelId = channelId,
+            category = category,
+            groupKey = sbn.groupKey,
+            isGroup = sbn.isGroup,
+            title = title,
+            bodyText = bodyText,
+            postTime = sbn.postTime.takeIf { it > 0 } ?: System.currentTimeMillis()
+        )
+
+        repo.runOnDbThread {
+            processOnWorker(repo, snapshot)
+        }
+    }
+
+    private fun processOnWorker(
+        repo: com.notiglass.app.data.NotiGlassRepository,
+        snap: PostedSnapshot
+    ) {
+        if (!repo.hasAcceptedDisclosure.value || !repo.isFilterEnabled.value) return
+
+        repo.aiEngine.preloadCache()
 
         val now = System.currentTimeMillis()
-        val contentHash = TextNormalizer.contentFingerprint(pkg, title, bodyText)
-        val contentKey = "$pkg|$contentHash"
+        val contentHash = TextNormalizer.contentFingerprint(snap.pkg, snap.title, snap.bodyText)
+        val contentKey = "${snap.pkg}|$contentHash"
 
-        // لایه اول حذف تکرار: کش سریع ۶۰ ثانیه‌ای در RAM (در صورت آشغال بودن، دوباره پاک می‌کند)
-        val prevByKey = recentByKey[sbn.key]
+        val prevByKey = recentByKey[snap.sbnKey]
         if (prevByKey != null && prevByKey.contentHash == contentHash && (now - prevByKey.timestamp) < FAST_DEDUP_WINDOW_MS) {
-            if (prevByKey.wasJunk) dismissActiveIfPresent(sbn.key)
+            if (prevByKey.wasJunk) dismissActiveIfPresent(snap.sbnKey, snap.pkg, snap.groupKey, snap.isGroup)
             return
         }
 
         val prevByContent = recentByContent[contentKey]
         if (prevByContent != null && (now - prevByContent.timestamp) < FAST_DEDUP_WINDOW_MS) {
-            if (prevByContent.wasJunk) dismissActiveIfPresent(sbn.key)
+            if (prevByContent.wasJunk) dismissActiveIfPresent(snap.sbnKey, snap.pkg, snap.groupKey, snap.isGroup)
             return
         }
 
-        val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notification.channelId.orEmpty()
-        } else {
-            ""
-        }
-        val sbnKey = sbn.key
-        val postTime = sbn.postTime.takeIf { it > 0 } ?: now
-        val appName = resolveAppName(pkg)
-
-        if (repo.aiEngine.isCacheReady()) {
-            classifyAndPersist(
-                repo = repo,
-                sbnKey = sbnKey,
-                pkg = pkg,
-                appName = appName,
-                channelId = channelId,
-                category = category,
-                title = title,
-                bodyText = bodyText,
-                contentHash = contentHash,
-                contentKey = contentKey,
-                postTime = postTime
-            )
-        } else {
-            repo.runOnDbThread {
-                repo.aiEngine.preloadCache()
-                classifyAndPersist(
-                    repo = repo,
-                    sbnKey = sbnKey,
-                    pkg = pkg,
-                    appName = appName,
-                    channelId = channelId,
-                    category = category,
-                    title = title,
-                    bodyText = bodyText,
-                    contentHash = contentHash,
-                    contentKey = contentKey,
-                    postTime = postTime
-                )
-            }
-        }
-    }
-
-    private fun classifyAndPersist(
-        repo: NotiGlassRepository,
-        sbnKey: String,
-        pkg: String,
-        appName: String,
-        channelId: String,
-        category: String,
-        title: String,
-        bodyText: String,
-        contentHash: String,
-        contentKey: String,
-        postTime: Long
-    ) {
-        val result = repo.aiEngine.classify(
-            packageName = pkg,
-            channelId = channelId,
-            category = category,
-            title = title,
-            text = bodyText,
-            sensitivityThreshold = repo.sensitivity.value
+        val usePersian = repo.shouldUsePersianLabels()
+        val ruleMatch = RuleEvaluator.evaluate(
+            packageName = snap.pkg,
+            title = snap.title,
+            text = snap.bodyText,
+            appPolicies = repo.appPolicies.value,
+            rules = repo.filterRules.value
         )
 
-        val decision = if (result.isJunk) {
-            dismissActiveIfPresent(sbnKey)
-            NotificationDecision.CLEANED
+        val decision: NotificationDecision
+        val junkScore: Float
+        val reason: String
+
+        if (ruleMatch != null) {
+            decision = ruleMatch.decision
+            junkScore = if (decision == NotificationDecision.CLEANED) 1.0f else 0.0f
+            reason = repo.formatRuleMatchReason(ruleMatch, usePersian)
         } else {
-            NotificationDecision.KEPT
+            val aiResult = repo.aiEngine.classify(
+                packageName = snap.pkg,
+                channelId = snap.channelId,
+                category = snap.category,
+                title = snap.title,
+                text = snap.bodyText,
+                sensitivityThreshold = repo.sensitivity.value,
+                usePersianLabels = usePersian
+            )
+            decision = if (aiResult.isJunk) NotificationDecision.CLEANED else NotificationDecision.KEPT
+            junkScore = aiResult.junkProbability
+            reason = aiResult.reason
+        }
+
+        val wasJunk = decision == NotificationDecision.CLEANED
+        if (wasJunk) {
+            dismissActiveIfPresent(snap.sbnKey, snap.pkg, snap.groupKey, snap.isGroup)
         }
 
         val entry = SeenEntry(
             contentHash = contentHash,
-            timestamp = System.currentTimeMillis(),
-            wasJunk = result.isJunk
+            timestamp = now,
+            wasJunk = wasJunk
         )
-        recentByKey[sbnKey] = entry
+        recentByKey[snap.sbnKey] = entry
         recentByContent[contentKey] = entry
         if (recentByKey.size > 100) {
-            val cutoff = entry.timestamp - FAST_DEDUP_WINDOW_MS
+            val cutoff = now - FAST_DEDUP_WINDOW_MS
             recentByKey.entries.removeIf { it.value.timestamp < cutoff }
             recentByContent.entries.removeIf { it.value.timestamp < cutoff }
             if (recentByKey.size > 250) {
@@ -255,97 +288,84 @@ class NotiGlassListenerService : NotificationListenerService() {
             }
         }
 
+        val emptyFallback = if (usePersian) "بدون متن" else "No body text"
         val record = NotificationRecord(
-            sbnKey = sbnKey,
-            packageName = pkg,
-            appName = appName,
-            channelId = channelId,
-            category = category,
-            title = title.ifBlank { appName },
-            text = bodyText.ifBlank { "بدون متن" },
-            timestamp = postTime,
+            sbnKey = snap.sbnKey,
+            packageName = snap.pkg,
+            appName = snap.appName,
+            channelId = snap.channelId,
+            category = snap.category,
+            title = snap.title.ifBlank { snap.appName },
+            text = snap.bodyText.ifBlank { emptyFallback },
+            timestamp = snap.postTime,
             decision = decision,
-            junkScore = result.junkProbability,
-            reason = result.reason
+            junkScore = junkScore,
+            reason = reason
         )
 
         val appContext = applicationContext
-        repo.recordNotificationAsync(record, contentHash) { updatedStats, outcome ->
-            if (outcome != UpsertOutcome.DUPLICATE_IGNORED) {
-                SummaryNotificationManager.updateCompactLogThrottled(
-                    context = appContext,
-                    stats = updatedStats,
-                    lastCleanedApp = if (decision == NotificationDecision.CLEANED) appName else null,
-                    isFilterActive = repo.isFilterEnabled.value,
-                    showCompactLog = repo.showCompactLog.value
-                )
-            }
+        val (updatedStats, outcome) = repo.recordNotificationOnDbThread(record, contentHash)
+        if (outcome != UpsertOutcome.DUPLICATE_IGNORED) {
+            val healthSnapshot = ListenerRecovery.buildHealthSnapshot(appContext)
+            repo.updateHealthSnapshot(healthSnapshot)
+            SummaryNotificationManager.updateCompactLogThrottled(
+                context = appContext,
+                stats = updatedStats,
+                lastCleanedApp = if (wasJunk) snap.appName else null,
+                healthState = healthSnapshot.state,
+                showCompactLog = repo.showCompactLog.value
+            )
         }
     }
 
-    fun syncForegroundNotification(
-        stats: DailySummaryStats,
-        lastCleanedApp: String? = null,
-        isFilterActive: Boolean,
-        showCompactLog: Boolean
+    fun dismissActiveIfPresent(
+        sbnKey: String,
+        pkg: String? = null,
+        groupKey: String? = null,
+        isGroup: Boolean = false
     ) {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (!showCompactLog) {
-            if (isInForeground) {
-                try {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } catch (_: Exception) {
-                }
-                isInForeground = false
-            }
-            manager.cancel(SummaryNotificationManager.NOTIFICATION_ID)
-            return
-        }
-
-        val notification = SummaryNotificationManager.buildCompactNotification(
-            context = this,
-            stats = stats,
-            lastCleanedApp = lastCleanedApp,
-            isFilterActive = isFilterActive
-        )
-
-        if (!isInForeground) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(
-                        SummaryNotificationManager.NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    )
-                } else {
-                    startForeground(SummaryNotificationManager.NOTIFICATION_ID, notification)
-                }
-                isInForeground = true
-                return
-            } catch (_: Exception) {
-            }
-        }
-
-        try {
-            manager.notify(SummaryNotificationManager.NOTIFICATION_ID, notification)
-        } catch (_: SecurityException) {
-        }
-    }
-
-    fun dismissActiveIfPresent(sbnKey: String) {
         try {
             cancelNotification(sbnKey)
-        } catch (_: Exception) {
+            if (isGroup && pkg != null && groupKey != null) {
+                val active = try {
+                    activeNotifications
+                } catch (_: Throwable) {
+                    null
+                }
+                if (active != null) {
+                    val remaining = active.filter { it.packageName == pkg && it.groupKey == groupKey }
+                    if (remaining.size == 1) {
+                        val sole = remaining[0]
+                        val flags = sole.notification?.flags ?: 0
+                        if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0 &&
+                            sole.key != sbnKey &&
+                            sole.isClearable &&
+                            !sole.isOngoing
+                        ) {
+                            cancelNotification(sole.key)
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
-    private fun resolveAppName(packageName: String): String {
+    private fun resolveAppName(packageName: String, appInfoExtra: ApplicationInfo?): String {
         appNameCache[packageName]?.let { return it }
         val resolved = try {
             val info = packageManager.getApplicationInfo(packageName, 0)
             packageManager.getApplicationLabel(info).toString()
         } catch (_: PackageManager.NameNotFoundException) {
-            packageName.substringAfterLast('.')
+            if (appInfoExtra != null) {
+                try {
+                    packageManager.getApplicationLabel(appInfoExtra).toString()
+                } catch (_: Throwable) {
+                    packageName.substringAfterLast('.')
+                }
+            } else {
+                packageName.substringAfterLast('.')
+            }
         }
         if (appNameCache.size > 150) {
             appNameCache.clear()
@@ -357,6 +377,8 @@ class NotiGlassListenerService : NotificationListenerService() {
     companion object {
         private const val TAG = "NotiGlassService"
         private const val FAST_DEDUP_WINDOW_MS = 60_000L
+
+        @Volatile
         private var instanceRef: WeakReference<NotiGlassListenerService>? = null
 
         private val _isServiceConnected = MutableStateFlow(false)
@@ -365,30 +387,10 @@ class NotiGlassListenerService : NotificationListenerService() {
         fun getActiveInstance(): NotiGlassListenerService? = instanceRef?.get()
 
         fun ensureBound(context: Context) {
-            if (getActiveInstance() != null) return
-            requestServiceRebind(context)
-        }
-
-        fun requestServiceRebind(context: Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-                isNotificationAccessGranted(context)
-            ) {
-                try {
-                    requestRebind(ComponentName(context, NotiGlassListenerService::class.java))
-                } catch (t: Throwable) {
-                    Log.w(TAG, "requestRebind failed", t)
-                }
+            if (getActiveInstance() != null && _isServiceConnected.value) return
+            if (ListenerRecovery.isNotificationAccessGranted(context)) {
+                ListenerRecovery.requestSimpleRebind(context)
             }
-        }
-
-        fun isNotificationAccessGranted(context: Context): Boolean {
-            val enabledListeners = Settings.Secure.getString(
-                context.contentResolver,
-                "enabled_notification_listeners"
-            ) ?: return false
-            val componentName = ComponentName(context, NotiGlassListenerService::class.java).flattenToString()
-            return enabledListeners.contains(componentName)
         }
     }
 }
-

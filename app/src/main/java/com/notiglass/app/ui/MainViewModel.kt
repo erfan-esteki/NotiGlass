@@ -1,19 +1,31 @@
 package com.notiglass.app.ui
 
 import android.app.Application
-import android.content.Context
-import android.os.Build
-import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.notiglass.app.NotiGlassApp
+import com.notiglass.app.R
 import com.notiglass.app.data.AiClassificationResult
+import com.notiglass.app.data.AppFilterMode
+import com.notiglass.app.data.AppLanguage
+import com.notiglass.app.data.AppPolicy
 import com.notiglass.app.data.DailySummaryStats
+import com.notiglass.app.data.DiagnosticEvent
+import com.notiglass.app.data.FilterRule
+import com.notiglass.app.data.InstalledAppInfo
 import com.notiglass.app.data.NotificationRecord
-import com.notiglass.app.service.NotiGlassListenerService
+import com.notiglass.app.data.SystemHealthSnapshot
+import com.notiglass.app.data.ThemeMode
+import com.notiglass.app.service.ListenerRecovery
 import com.notiglass.app.service.SummaryNotificationManager
+import com.notiglass.app.ui.components.AppIconCache
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -22,45 +34,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cleanedNotifications: StateFlow<List<NotificationRecord>> = repo.cleanedNotifications
     val keptNotifications: StateFlow<List<NotificationRecord>> = repo.keptNotifications
     val stats: StateFlow<DailySummaryStats> = repo.stats
+    val filterRules: StateFlow<List<FilterRule>> = repo.filterRules
+    val appPolicies: StateFlow<Map<String, AppPolicy>> = repo.appPolicies
+    val diagnostics: StateFlow<List<DiagnosticEvent>> = repo.diagnostics
+    val healthSnapshot: StateFlow<SystemHealthSnapshot> = repo.healthSnapshot
+
+    val hasAcceptedDisclosure: StateFlow<Boolean> = repo.hasAcceptedDisclosure
     val isFilterEnabled: StateFlow<Boolean> = repo.isFilterEnabled
     val sensitivity: StateFlow<Float> = repo.sensitivity
     val showCompactLog: StateFlow<Boolean> = repo.showCompactLog
-    val isServiceConnected: StateFlow<Boolean> = NotiGlassListenerService.isServiceConnected
+    val themeMode: StateFlow<ThemeMode> = repo.themeMode
+    val useDynamicColor: StateFlow<Boolean> = repo.useDynamicColor
+    val appLanguage: StateFlow<AppLanguage> = repo.appLanguage
 
-    private val _hasNotificationAccess = MutableStateFlow(false)
-    val hasNotificationAccess: StateFlow<Boolean> = _hasNotificationAccess.asStateFlow()
+    private val launchableApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    val availableApps: StateFlow<List<InstalledAppInfo>> = combine(
+        launchableApps,
+        repo.knownApps,
+        repo.appPolicies
+    ) { installed, known, policies ->
+        val merged = LinkedHashMap<String, InstalledAppInfo>()
+        for (app in installed) {
+            merged[app.packageName] = app
+        }
+        for (app in known) {
+            merged.putIfAbsent(app.packageName, app)
+        }
+        for ((pkg, policy) in policies) {
+            merged.putIfAbsent(pkg, InstalledAppInfo(pkg, policy.appName.ifBlank { pkg }))
+        }
+        merged.values.sortedBy { it.appName.lowercase() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    private val _isBatteryOptimized = MutableStateFlow(true)
-    val isBatteryOptimized: StateFlow<Boolean> = _isBatteryOptimized.asStateFlow()
+    private val _showDisclosureDialog = MutableStateFlow(false)
+    val showDisclosureDialog: StateFlow<Boolean> = _showDisclosureDialog.asStateFlow()
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
     init {
-        refreshSystemStatus()
+        refreshSystemStatus("INIT")
     }
 
-    fun refreshSystemStatus() {
+    fun refreshSystemStatus(triggerSource: String = "RESUME") {
         val ctx = getApplication<Application>()
-        val granted = NotiGlassListenerService.isNotificationAccessGranted(ctx)
-        _hasNotificationAccess.value = granted
-        _isBatteryOptimized.value = isIgnoringBatteryOptimizations(ctx).not()
-
-        if (granted && !NotiGlassListenerService.isServiceConnected.value) {
-            NotiGlassListenerService.ensureBound(ctx)
-        }
+        repo.refreshHealthSnapshotAsync(triggerSource)
         repo.refreshAllAsync()
+        viewModelScope.launch {
+            launchableApps.value = AppIconCache.queryLaunchableApps(ctx)
+        }
+    }
+
+    fun acceptDisclosure() {
+        repo.setDisclosureAccepted(true)
+        repo.recordDiagnosticAsync("DISCLOSURE_ACCEPTED", "USER_CONSENT")
+        _showDisclosureDialog.value = false
+        refreshSystemStatus("CONSENT")
+    }
+
+    fun openDisclosureDialog() {
+        _showDisclosureDialog.value = true
+    }
+
+    fun dismissDisclosureDialog() {
+        _showDisclosureDialog.value = false
     }
 
     fun reconnectService() {
         val ctx = getApplication<Application>()
-        NotiGlassListenerService.requestServiceRebind(ctx)
-        _toastMessage.value = "درخواست اتصال مجدد به سرویس سیستم ارسال شد."
+        ListenerRecovery.requestSimpleRebind(ctx)
+        repo.recordDiagnosticAsync("MANUAL_REBIND", "USER_TAPPED")
+        _toastMessage.value = ctx.getString(R.string.toast_rebind_requested)
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(900L)
+            refreshSystemStatus("MANUAL")
+        }
     }
 
     fun toggleFilter(enabled: Boolean) {
         repo.setFilterEnabled(enabled)
-        syncCompactNotification(repo.stats.value)
+        refreshSystemStatus("TOGGLE_FILTER")
     }
 
     fun updateSensitivity(threshold: Float) {
@@ -69,59 +122,117 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleCompactLog(show: Boolean) {
         repo.setShowCompactLog(show)
-        syncCompactNotification(repo.stats.value)
+        val snapshot = ListenerRecovery.buildHealthSnapshot(getApplication())
+        repo.updateHealthSnapshot(snapshot)
+        SummaryNotificationManager.updateCompactLog(
+            context = getApplication(),
+            stats = repo.stats.value,
+            healthState = snapshot.state,
+            showCompactLog = show
+        )
+    }
+
+    fun updateThemeMode(mode: ThemeMode) {
+        repo.setThemeMode(mode)
+    }
+
+    fun updateDynamicColor(enabled: Boolean) {
+        repo.setUseDynamicColor(enabled)
+    }
+
+    fun updateAppLanguage(language: AppLanguage) {
+        repo.setAppLanguage(language)
+        SummaryNotificationManager.ensureChannel(getApplication())
+        val snapshot = ListenerRecovery.buildHealthSnapshot(getApplication())
+        SummaryNotificationManager.updateCompactLog(
+            context = getApplication(),
+            stats = repo.stats.value,
+            healthState = snapshot.state,
+            showCompactLog = repo.showCompactLog.value
+        )
     }
 
     fun markAsImportant(record: NotificationRecord) {
-        val applied = repo.applyUserFeedbackAsync(record, markAsJunk = false) { updatedStats ->
+        val ctx = getApplication<Application>()
+        val scheduled = repo.applyUserFeedbackAsync(record, markAsJunk = false) { applied, updatedStats ->
             syncCompactNotification(updatedStats)
+            if (!applied) {
+                _toastMessage.value = ctx.getString(R.string.toast_feedback_already)
+            }
         }
-        _toastMessage.value = if (applied) {
-            "یاد گرفتم! نوتیفیکیشن‌های مشابه از ${record.appName} دیگه پاک نمی‌شن."
+        _toastMessage.value = if (scheduled) {
+            ctx.getString(R.string.toast_feedback_important, record.appName)
         } else {
-            "این مورد قبلاً به عنوان مهم ثبت شده بود."
+            ctx.getString(R.string.toast_feedback_already)
         }
     }
 
     fun markAsJunk(record: NotificationRecord) {
-        NotiGlassListenerService.getActiveInstance()?.dismissActiveIfPresent(record.sbnKey)
-        val applied = repo.applyUserFeedbackAsync(record, markAsJunk = true) { updatedStats ->
+        val ctx = getApplication<Application>()
+        com.notiglass.app.service.NotiGlassListenerService.getActiveInstance()
+            ?.dismissActiveIfPresent(record.sbnKey)
+        val scheduled = repo.applyUserFeedbackAsync(record, markAsJunk = true) { applied, updatedStats ->
             syncCompactNotification(updatedStats)
+            if (!applied) {
+                _toastMessage.value = ctx.getString(R.string.toast_feedback_already)
+            }
         }
-        _toastMessage.value = if (applied) {
-            "یاد گرفتم! الگوهای مشابه در ${record.appName} از این به بعد پاک می‌شن."
+        _toastMessage.value = if (scheduled) {
+            ctx.getString(R.string.toast_feedback_spam, record.appName)
         } else {
-            "این مورد قبلاً به عنوان آشغال ثبت شده بود."
+            ctx.getString(R.string.toast_feedback_already)
         }
+    }
+
+    fun saveFilterRule(rule: FilterRule) {
+        val ctx = getApplication<Application>()
+        repo.saveFilterRuleAsync(rule) {
+            _toastMessage.value = ctx.getString(R.string.toast_rule_saved)
+        }
+    }
+
+    fun toggleFilterRule(ruleId: Long, enabled: Boolean) {
+        repo.toggleFilterRuleAsync(ruleId, enabled)
+    }
+
+    fun deleteFilterRule(ruleId: Long) {
+        val ctx = getApplication<Application>()
+        repo.deleteFilterRuleAsync(ruleId)
+        _toastMessage.value = ctx.getString(R.string.toast_rule_deleted)
+    }
+
+    fun setAppPolicy(packageName: String, appName: String, mode: AppFilterMode) {
+        val ctx = getApplication<Application>()
+        repo.setAppPolicyAsync(packageName, appName, mode)
+        _toastMessage.value = ctx.getString(R.string.toast_policy_updated, appName)
     }
 
     fun clearHistory() {
+        val ctx = getApplication<Application>()
         repo.clearHistoryAsync { updatedStats ->
             syncCompactNotification(updatedStats)
         }
-        _toastMessage.value = "تاریخچه گزارش‌ها پاک شد (حافظه یادگیری AI حفظ شد)."
+        _toastMessage.value = ctx.getString(R.string.toast_history_cleared)
     }
 
     fun resetAiMemory() {
+        val ctx = getApplication<Application>()
         repo.resetAiMemoryAsync { updatedStats ->
             syncCompactNotification(updatedStats)
         }
-        _toastMessage.value = "حافظه یادگیری هوش مصنوعی به حالت اولیه برگشت."
+        _toastMessage.value = ctx.getString(R.string.toast_ai_reset)
     }
 
-    fun testAiOnSample(
+    fun testSampleAsync(
         packageName: String,
         title: String,
-        text: String
-    ): AiClassificationResult {
-        return repo.aiEngine.classify(
-            packageName = packageName.ifBlank { "com.sample.app" },
-            channelId = "",
-            category = "",
-            title = title,
-            text = text,
-            sensitivityThreshold = repo.sensitivity.value
-        )
+        text: String,
+        onResult: (AiClassificationResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repo.evaluateSampleOffMain(packageName, title, text)
+            onResult(result)
+        }
     }
 
     fun consumeToast() {
@@ -129,18 +240,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncCompactNotification(currentStats: DailySummaryStats) {
+        val snapshot = ListenerRecovery.buildHealthSnapshot(getApplication())
+        repo.updateHealthSnapshot(snapshot)
         SummaryNotificationManager.updateCompactLog(
             context = getApplication(),
             stats = currentStats,
-            isFilterActive = repo.isFilterEnabled.value,
+            healthState = snapshot.state,
             showCompactLog = repo.showCompactLog.value
         )
     }
-
-    private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
 }
-

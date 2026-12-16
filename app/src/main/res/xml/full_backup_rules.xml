@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!--
+        Android 8-11 (API 26-30) Auto Backup rules.
+        Using <include> as an allowlist backs up ONLY notiglass_prefs.xml and automatically
+        excludes the SQLite database (notiglass.db) so notification text never leaves the device.
+    -->
+    <include domain="sharedpref" path="notiglass_prefs.xml" />
+</full-backup-content>

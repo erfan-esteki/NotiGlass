@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Top crown finial -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,26.5a4,4 0,1 1,0 8a4,4 0,1 1,0 -8z" />
+
+    <!-- Upper bell dome (separated cleanly from prism bar by negative space) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,32 C45.2,32 39.2,37.6 38,45.2 C37.3,48.6 35.8,50.0 34.4,50.8 L73.6,50.8 C72.2,50.0 70.7,48.6 70,45.2 C68.8,37.6 62.8,32 54,32 Z" />
+
+    <!-- Glass filter prism bar -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32.5,53.2h43a4.6,4.6 0,0 1,4.6 4.6v0a4.6,4.6 0,0 1,-4.6 4.6h-43a4.6,4.6 0,0 1,-4.6 -4.6v0a4.6,4.6 0,0 1,4.6 -4.6z" />
+
+    <!-- Filtered signal clapper dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,67.8a5.7,5.7 0,1 1,0 11.4a5.7,5.7 0,1 1,0 -11.4z" />
+</vector>

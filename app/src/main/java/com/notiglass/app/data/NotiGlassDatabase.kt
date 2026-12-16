@@ -4,22 +4,27 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.notiglass.app.ai.FeatureWeightStore
 import java.util.Calendar
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
- * دیتابیس SQLite با حالت WAL و سازگاری کامل با اندروید ۸ تا ۱۵ (بدون UPSERT syntax).
- * 1. notifications: بافر چرخشی حداکثر ۱۰ نوتیفیکیشن در هر بخش (پاک‌شده و مهم‌ها)
- * 2. ai_weights: حافظه ماندگار یادگیری AI (مستقل از تاریخچه نوتیفیکیشن‌ها)
- * 3. daily_app_stats: آمار سبک روزانه و تفکیک اپ‌ها
+ * SQLite database in WAL mode compatible with Android 8 through Android 16 (no SQLite >= 3.24 UPSERT syntax).
+ * Tables:
+ * 1. notifications: bounded ring buffer (max 50 items per bucket, 7-day auto-expiry)
+ * 2. ai_weights: persistent on-device learned feature weights
+ * 3. daily_app_stats: lightweight daily per-app counts (retained 30 days)
+ * 4. filter_rules: deterministic user keyword/app Keep or Clean rules
+ * 5. app_policies: per-app mode overrides (Smart AI / Always Keep / Always Clean)
+ * 6. diagnostics_log: privacy-safe service lifecycle & recovery events (max 40 rows, zero notification text)
  */
 class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
     DB_NAME,
     null,
     DB_VERSION
-) {
+), FeatureWeightStore {
 
     private val writeCounter = AtomicInteger(0)
 
@@ -32,6 +37,9 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         createNotificationsTable(db)
         createAiWeightsTable(db)
         createDailyAppStatsTable(db)
+        createFilterRulesTable(db)
+        createAppPoliciesTable(db)
+        createDiagnosticsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -64,6 +72,12 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
             )
             pruneDecisionToLimit(db, NotificationDecision.CLEANED)
             pruneDecisionToLimit(db, NotificationDecision.KEPT)
+        }
+        if (oldVersion < 5) {
+            createFilterRulesTable(db)
+            createAppPoliciesTable(db)
+            createDiagnosticsTable(db)
+            pruneExpiredNotifications(db)
         }
     }
 
@@ -126,6 +140,51 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_daily_stats_day ON $TABLE_DAILY_STATS(day_key DESC)")
     }
 
+    private fun createFilterRulesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_FILTER_RULES (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                package_name TEXT NOT NULL,
+                app_name TEXT NOT NULL,
+                keyword TEXT NOT NULL,
+                action INTEGER NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_rules_enabled_action ON $TABLE_FILTER_RULES(enabled, action, id DESC)")
+    }
+
+    private fun createAppPoliciesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_APP_POLICIES (
+                package_name TEXT PRIMARY KEY,
+                app_name TEXT NOT NULL,
+                mode INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    private fun createDiagnosticsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_DIAGNOSTICS (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                detail_code TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_diag_ts ON $TABLE_DIAGNOSTICS(timestamp DESC, id DESC)")
+    }
+
     private fun migrateExistingStats(db: SQLiteDatabase) {
         val todayKey = getDayKey(System.currentTimeMillis())
         val startOfDay = getStartOfDayMillis(System.currentTimeMillis())
@@ -149,7 +208,6 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         var outcome = UpsertOutcome.INSERTED
         db.beginTransactionNonExclusive()
         try {
-            // ۱. بررسی وجود همان sbn_key (بازارسال هنگام reconnect یا آپدیت سریع همان نوتیفیکیشن)
             var matchedKeyId = -1L
             var matchedKeyDecision = -1
             var matchedKeyHash = ""
@@ -201,16 +259,39 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
                     db.update(TABLE_NOTIFICATIONS, updateValues, "id = ?", arrayOf(matchedKeyId.toString()))
 
                     if (matchedKeyDecision != finalDecision.code) {
+                        val oldDayKey = getDayKey(matchedKeyTime)
+                        val newDayKey = getDayKey(record.timestamp)
                         val cleanedDelta = if (finalDecision == NotificationDecision.CLEANED) 1 else -1
-                        addDailyAppStats(
-                            db = db,
-                            dayKey = getDayKey(record.timestamp),
-                            packageName = record.packageName,
-                            appName = record.appName,
-                            cleanedDelta = cleanedDelta,
-                            keptDelta = -cleanedDelta,
-                            feedbackDelta = 0
-                        )
+                        if (oldDayKey == newDayKey) {
+                            addDailyAppStats(
+                                db = db,
+                                dayKey = newDayKey,
+                                packageName = record.packageName,
+                                appName = record.appName,
+                                cleanedDelta = cleanedDelta,
+                                keptDelta = -cleanedDelta,
+                                feedbackDelta = 0
+                            )
+                        } else {
+                            addDailyAppStats(
+                                db = db,
+                                dayKey = oldDayKey,
+                                packageName = record.packageName,
+                                appName = record.appName,
+                                cleanedDelta = if (matchedKeyDecision == NotificationDecision.CLEANED.code) -1 else 0,
+                                keptDelta = if (matchedKeyDecision == NotificationDecision.KEPT.code) -1 else 0,
+                                feedbackDelta = 0
+                            )
+                            addDailyAppStats(
+                                db = db,
+                                dayKey = newDayKey,
+                                packageName = record.packageName,
+                                appName = record.appName,
+                                cleanedDelta = if (finalDecision == NotificationDecision.CLEANED) 1 else 0,
+                                keptDelta = if (finalDecision == NotificationDecision.KEPT) 1 else 0,
+                                feedbackDelta = 0
+                            )
+                        }
                         pruneDecisionToLimit(db, NotificationDecision.CLEANED)
                         pruneDecisionToLimit(db, NotificationDecision.KEPT)
                     }
@@ -219,7 +300,6 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
                 }
             }
 
-            // ۲. بررسی تکرار همان محتوا از همان اپ ظرف ۳۰ دقیقه گذشته (حتی با sbn_key متفاوت)
             val dedupCutoff = record.timestamp - CONTENT_DEDUP_WINDOW_MS
             var matchedContentId = -1L
             db.rawQuery(
@@ -245,7 +325,6 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
                 return UpsertOutcome.DUPLICATE_IGNORED
             }
 
-            // ۳. نوتیفیکیشن واقعاً جدید است: درج + هرس فوری به سقف ۱۰ عدد + ثبت آمار
             val values = ContentValues().apply {
                 put("sbn_key", record.sbnKey)
                 put("package_name", record.packageName)
@@ -279,6 +358,7 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
 
             if (writeCounter.incrementAndGet() % STATS_PRUNE_INTERVAL == 0) {
                 pruneOldStats(db)
+                pruneExpiredNotifications(db)
             }
 
             db.setTransactionSuccessful()
@@ -289,49 +369,82 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         return outcome
     }
 
+    /**
+     * Atomically reads current DB row inside the transaction before applying feedback so
+     * concurrent or repeated UI taps never double-count stats or feedback totals.
+     */
     fun updateNotificationFeedback(
-        record: NotificationRecord,
+        recordId: Long,
         newDecision: NotificationDecision,
         feedback: UserFeedback,
         updatedReason: String
-    ) {
+    ): Boolean {
         val db = writableDatabase
         db.beginTransactionNonExclusive()
         try {
+            var currentDecisionCode = -1
+            var currentFeedbackCode = -1
+            var currentTimestamp = 0L
+            var packageName = ""
+            var appName = ""
+
+            db.rawQuery(
+                """
+                SELECT decision, user_feedback, timestamp, package_name, app_name
+                FROM $TABLE_NOTIFICATIONS
+                WHERE id = ?
+                LIMIT 1
+                """.trimIndent(),
+                arrayOf(recordId.toString())
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    currentDecisionCode = c.getInt(0)
+                    currentFeedbackCode = c.getInt(1)
+                    currentTimestamp = c.getLong(2)
+                    packageName = c.getString(3)
+                    appName = c.getString(4)
+                }
+            }
+
+            if (currentDecisionCode == -1 || currentFeedbackCode == feedback.code) {
+                return false
+            }
+
             val values = ContentValues().apply {
                 put("decision", newDecision.code)
                 put("user_feedback", feedback.code)
                 put("reason", updatedReason)
             }
-            db.update(TABLE_NOTIFICATIONS, values, "id = ?", arrayOf(record.id.toString()))
+            db.update(TABLE_NOTIFICATIONS, values, "id = ?", arrayOf(recordId.toString()))
 
             pruneDecisionToLimit(db, NotificationDecision.CLEANED)
             pruneDecisionToLimit(db, NotificationDecision.KEPT)
 
-            val firstTimeFeedback = if (record.userFeedback == UserFeedback.NONE) 1 else 0
+            val firstTimeFeedback = if (currentFeedbackCode == UserFeedback.NONE.code) 1 else 0
+            val currentDecision = NotificationDecision.fromCode(currentDecisionCode)
             val cleanedDelta = when {
-                record.decision == NotificationDecision.KEPT && newDecision == NotificationDecision.CLEANED -> 1
-                record.decision == NotificationDecision.CLEANED && newDecision == NotificationDecision.KEPT -> -1
+                currentDecision == NotificationDecision.KEPT && newDecision == NotificationDecision.CLEANED -> 1
+                currentDecision == NotificationDecision.CLEANED && newDecision == NotificationDecision.KEPT -> -1
                 else -> 0
             }
 
             addDailyAppStats(
                 db = db,
-                dayKey = getDayKey(record.timestamp),
-                packageName = record.packageName,
-                appName = record.appName,
+                dayKey = getDayKey(currentTimestamp),
+                packageName = packageName,
+                appName = appName,
                 cleanedDelta = cleanedDelta,
                 keptDelta = -cleanedDelta,
                 feedbackDelta = firstTimeFeedback
             )
 
             db.setTransactionSuccessful()
+            return true
         } finally {
             db.endTransaction()
         }
     }
 
-    /** بدون ON CONFLICT DO UPDATE تا روی اندروید ۸ و ۹ (SQLite < 3.24) کاملاً پایدار باشد. */
     private fun addDailyAppStats(
         db: SQLiteDatabase,
         dayKey: Long,
@@ -415,6 +528,28 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         return list
     }
 
+    fun getKnownAppsFromStats(): List<InstalledAppInfo> {
+        val result = ArrayList<InstalledAppInfo>()
+        readableDatabase.rawQuery(
+            """
+            SELECT package_name, MAX(app_name)
+            FROM $TABLE_DAILY_STATS
+            GROUP BY package_name
+            ORDER BY MAX(app_name) ASC
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val pkg = c.getString(0)
+                val name = c.getString(1)
+                if (pkg.isNotBlank()) {
+                    result.add(InstalledAppInfo(packageName = pkg, appName = name.ifBlank { pkg }))
+                }
+            }
+        }
+        return result
+    }
+
     fun getDailySummaryStats(): DailySummaryStats {
         val db = readableDatabase
         val todayKey = getDayKey(System.currentTimeMillis())
@@ -472,9 +607,9 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
                    SUM(kept_count) AS kept_cnt
             FROM $TABLE_DAILY_STATS
             GROUP BY package_name
-            HAVING cleaned_cnt > 0
-            ORDER BY cleaned_cnt DESC
-            LIMIT 6
+            HAVING cleaned_cnt > 0 OR kept_cnt > 0
+            ORDER BY cleaned_cnt DESC, kept_cnt DESC
+            LIMIT 10
             """.trimIndent(),
             null
         ).use { c ->
@@ -502,7 +637,7 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         )
     }
 
-    fun getAllFeatureWeights(): Map<String, Float> {
+    override fun getAllFeatureWeights(): Map<String, Float> {
         val result = HashMap<String, Float>()
         readableDatabase.rawQuery(
             "SELECT feature_key, weight FROM $TABLE_AI_WEIGHTS",
@@ -515,8 +650,7 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         return result
     }
 
-    /** بدون ON CONFLICT DO UPDATE تا روی اندروید ۸ و ۹ هم بدون خطا کار کند. */
-    fun upsertFeatureWeights(updates: Map<String, Float>) {
+    override fun upsertFeatureWeights(updates: Map<String, Float>) {
         if (updates.isEmpty()) return
         val db = writableDatabase
         val now = System.currentTimeMillis()
@@ -539,7 +673,7 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         }
     }
 
-    fun deleteFeatureWeights(keys: Collection<String>) {
+    override fun deleteFeatureWeights(keys: Collection<String>) {
         if (keys.isEmpty()) return
         val db = writableDatabase
         db.beginTransactionNonExclusive()
@@ -553,7 +687,7 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         }
     }
 
-    fun pruneFeatureWeights(maxFeatures: Int): Boolean {
+    override fun pruneFeatureWeights(maxFeatures: Int): Boolean {
         val db = writableDatabase
         var count = 0
         db.rawQuery("SELECT COUNT(*) FROM $TABLE_AI_WEIGHTS", null).use { c ->
@@ -575,6 +709,188 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         return true
     }
 
+    // --- Filter Rules CRUD ---
+
+    fun getFilterRules(): List<FilterRule> {
+        val list = ArrayList<FilterRule>()
+        readableDatabase.query(
+            TABLE_FILTER_RULES,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "id DESC"
+        ).use { c ->
+            val idxId = c.getColumnIndexOrThrow("id")
+            val idxName = c.getColumnIndexOrThrow("name")
+            val idxPkg = c.getColumnIndexOrThrow("package_name")
+            val idxApp = c.getColumnIndexOrThrow("app_name")
+            val idxKw = c.getColumnIndexOrThrow("keyword")
+            val idxAction = c.getColumnIndexOrThrow("action")
+            val idxEnabled = c.getColumnIndexOrThrow("enabled")
+            val idxCreated = c.getColumnIndexOrThrow("created_at")
+
+            while (c.moveToNext()) {
+                list.add(
+                    FilterRule(
+                        id = c.getLong(idxId),
+                        name = c.getString(idxName),
+                        packageName = c.getString(idxPkg),
+                        appName = c.getString(idxApp),
+                        keyword = c.getString(idxKw),
+                        action = RuleAction.fromCode(c.getInt(idxAction)),
+                        enabled = c.getInt(idxEnabled) != 0,
+                        createdAt = c.getLong(idxCreated)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun upsertFilterRule(rule: FilterRule): Long {
+        val db = writableDatabase
+        val now = if (rule.createdAt > 0L) rule.createdAt else System.currentTimeMillis()
+        val values = ContentValues().apply {
+            put("name", rule.name.trim())
+            put("package_name", rule.packageName.trim())
+            put("app_name", rule.appName.trim())
+            put("keyword", rule.keyword.trim())
+            put("action", rule.action.code)
+            put("enabled", if (rule.enabled) 1 else 0)
+            put("created_at", now)
+        }
+        return if (rule.id > 0L) {
+            db.update(TABLE_FILTER_RULES, values, "id = ?", arrayOf(rule.id.toString()))
+            rule.id
+        } else {
+            db.insert(TABLE_FILTER_RULES, null, values)
+        }
+    }
+
+    fun setFilterRuleEnabled(ruleId: Long, enabled: Boolean) {
+        val values = ContentValues().apply {
+            put("enabled", if (enabled) 1 else 0)
+        }
+        writableDatabase.update(TABLE_FILTER_RULES, values, "id = ?", arrayOf(ruleId.toString()))
+    }
+
+    fun deleteFilterRule(ruleId: Long) {
+        writableDatabase.delete(TABLE_FILTER_RULES, "id = ?", arrayOf(ruleId.toString()))
+    }
+
+    // --- Per-App Policies CRUD ---
+
+    fun getAppPolicies(): Map<String, AppPolicy> {
+        val map = LinkedHashMap<String, AppPolicy>()
+        readableDatabase.query(
+            TABLE_APP_POLICIES,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "app_name ASC"
+        ).use { c ->
+            val idxPkg = c.getColumnIndexOrThrow("package_name")
+            val idxApp = c.getColumnIndexOrThrow("app_name")
+            val idxMode = c.getColumnIndexOrThrow("mode")
+            val idxUpdated = c.getColumnIndexOrThrow("updated_at")
+            while (c.moveToNext()) {
+                val pkg = c.getString(idxPkg)
+                map[pkg] = AppPolicy(
+                    packageName = pkg,
+                    appName = c.getString(idxApp),
+                    mode = AppFilterMode.fromCode(c.getInt(idxMode)),
+                    updatedAt = c.getLong(idxUpdated)
+                )
+            }
+        }
+        return map
+    }
+
+    fun setAppPolicy(packageName: String, appName: String, mode: AppFilterMode) {
+        val db = writableDatabase
+        if (mode == AppFilterMode.SMART_AI) {
+            db.delete(TABLE_APP_POLICIES, "package_name = ?", arrayOf(packageName))
+            return
+        }
+        val now = System.currentTimeMillis()
+        db.beginTransactionNonExclusive()
+        try {
+            db.execSQL(
+                "INSERT OR IGNORE INTO $TABLE_APP_POLICIES(package_name, app_name, mode, updated_at) VALUES (?, ?, ?, ?)",
+                arrayOf<Any>(packageName, appName, mode.code, now)
+            )
+            db.execSQL(
+                "UPDATE $TABLE_APP_POLICIES SET app_name = ?, mode = ?, updated_at = ? WHERE package_name = ?",
+                arrayOf<Any>(appName, mode.code, now, packageName)
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // --- Privacy-Safe Diagnostics Log (never stores notification content or third-party app info) ---
+
+    fun recordDiagnostic(eventType: String, detailCode: String, timestamp: Long = System.currentTimeMillis()) {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            val values = ContentValues().apply {
+                put("timestamp", timestamp)
+                put("event_type", eventType.take(48))
+                put("detail_code", detailCode.take(64))
+            }
+            db.insert(TABLE_DIAGNOSTICS, null, values)
+            db.execSQL(
+                """
+                DELETE FROM $TABLE_DIAGNOSTICS
+                WHERE id NOT IN (
+                    SELECT id FROM $TABLE_DIAGNOSTICS
+                    ORDER BY timestamp DESC, id DESC
+                    LIMIT $MAX_DIAGNOSTICS
+                )
+                """.trimIndent()
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getRecentDiagnostics(limit: Int = MAX_DIAGNOSTICS): List<DiagnosticEvent> {
+        val list = ArrayList<DiagnosticEvent>()
+        readableDatabase.query(
+            TABLE_DIAGNOSTICS,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "timestamp DESC, id DESC",
+            limit.toString()
+        ).use { c ->
+            val idxId = c.getColumnIndexOrThrow("id")
+            val idxTs = c.getColumnIndexOrThrow("timestamp")
+            val idxType = c.getColumnIndexOrThrow("event_type")
+            val idxDetail = c.getColumnIndexOrThrow("detail_code")
+            while (c.moveToNext()) {
+                list.add(
+                    DiagnosticEvent(
+                        id = c.getLong(idxId),
+                        timestamp = c.getLong(idxTs),
+                        eventType = c.getString(idxType),
+                        detailCode = c.getString(idxDetail)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
     fun clearHistory() {
         val db = writableDatabase
         db.beginTransactionNonExclusive()
@@ -591,6 +907,10 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
         writableDatabase.delete(TABLE_AI_WEIGHTS, null, null)
     }
 
+    fun pruneExpiredNotificationsOnStartup() {
+        pruneExpiredNotifications(writableDatabase)
+    }
+
     private fun pruneDecisionToLimit(db: SQLiteDatabase, decision: NotificationDecision) {
         db.execSQL(
             """
@@ -604,6 +924,11 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
             """.trimIndent(),
             arrayOf<Any>(decision.code, decision.code)
         )
+    }
+
+    private fun pruneExpiredNotifications(db: SQLiteDatabase) {
+        val cutoffMillis = System.currentTimeMillis() - (NOTIFICATION_RETENTION_DAYS * 24L * 60L * 60L * 1000L)
+        db.delete(TABLE_NOTIFICATIONS, "timestamp < ?", arrayOf(cutoffMillis.toString()))
     }
 
     private fun pruneOldStats(db: SQLiteDatabase) {
@@ -633,17 +958,21 @@ class NotiGlassDatabase(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val DB_NAME = "notiglass.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
         private const val TABLE_NOTIFICATIONS = "notifications"
         private const val TABLE_AI_WEIGHTS = "ai_weights"
         private const val TABLE_DAILY_STATS = "daily_app_stats"
+        private const val TABLE_FILTER_RULES = "filter_rules"
+        private const val TABLE_APP_POLICIES = "app_policies"
+        private const val TABLE_DIAGNOSTICS = "diagnostics_log"
 
-        const val MAX_ITEMS_PER_BUCKET = 10
+        const val MAX_ITEMS_PER_BUCKET = 50
+        private const val MAX_DIAGNOSTICS = 40
         private const val MAX_STORED_WEIGHT = 3.0f
-        private const val STATS_RETENTION_DAYS = 30
-        private const val STATS_PRUNE_INTERVAL = 100
+        private const val NOTIFICATION_RETENTION_DAYS = 7L
+        private const val STATS_RETENTION_DAYS = 30L
+        private const val STATS_PRUNE_INTERVAL = 50
         private const val RAPID_KEY_UPDATE_WINDOW_MS = 8_000L
         private const val CONTENT_DEDUP_WINDOW_MS = 30L * 60L * 1000L
     }
 }
-

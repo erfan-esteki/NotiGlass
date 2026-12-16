@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
+    <!--
+        Android 12+ (API 31+) cloud backup and device transfer rules.
+        Specifying <include> acts as a strict allowlist: ONLY non-sensitive UI preferences
+        (notiglass_prefs.xml) are eligible; the SQLite database (notiglass.db, containing
+        local notification previews) is automatically excluded from both cloud backup and
+        device-to-device transfer.
+    -->
     <cloud-backup>
-        <include domain="database" path="." />
-        <include domain="sharedpref" path="." />
+        <include domain="sharedpref" path="notiglass_prefs.xml" />
     </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="notiglass_prefs.xml" />
+    </device-transfer>
 </data-extraction-rules>
-
