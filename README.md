@@ -16,6 +16,33 @@
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/overview.jpg" alt="NotiGlass overview dashboard" width="260">
+  <img src="docs/screenshots/rules.jpg" alt="NotiGlass rules and app policies" width="260">
+  <img src="docs/screenshots/ai-lab.jpg" alt="NotiGlass AI lab and settings" width="260">
+</p>
+
+<p align="center"><em>Overview dashboard · Rules &amp; app policies · On-device AI lab</em></p>
+
+---
+
+## Download & install
+
+No need to build anything: download the APK from the [latest release](../../releases/latest) and install it on your phone (Android 8.0 / API 26 or newer). If Android asks, allow installs from your browser or file manager once.
+
+> Installing an APK outside Google Play can make the **Notification Access** switch appear greyed out at first. If that happens, open **Settings → Apps → NotiGlass**, tap the ⋮ menu and choose **Allow restricted settings**, then enable Notification Access.
+
+## Getting started
+
+1. Open NotiGlass and read the in-app disclosure.
+2. Tap **I Agree & Enable Notification Access** and turn NotiGlass on in Android's Notification Access settings. This is the only special access the app needs, and everything is processed on your phone.
+3. Leave the **Smart Notification Shield** on. Promotional notifications are cleaned automatically; OTPs, bank alerts, deliveries and personal messages are kept.
+4. Check the **Activity** tab to see what was cleaned or kept, and use one-tap feedback or **Rules** to teach it your preferences.
+
+---
+
 ## Overview
 
 **NotiGlass** is a lightweight Kotlin + Jetpack Compose (Material 3 / Material You) Android utility that keeps your notification shade calm without blindly muting entire apps. Instead of blocking apps wholesale, NotiGlass combines user-defined rules with an offline bilingual (English + Persian) hybrid classifier directly on your phone to dismiss promotional noise while keeping security codes, bank alerts, delivery updates, and personal conversations intact.
@@ -124,6 +151,16 @@ NotiGlass **does not** request `INTERNET`, `QUERY_ALL_PACKAGES`, `REQUEST_IGNORE
 - [`DEBUG_REPORT.md`](DEBUG_REPORT.md) — Root-cause analysis of silent inactivity, full line-by-line audit table, patch summary, UI/UX redesign rationale, and build/test/lint results.
 - [`PLAY_STORE_CHECKLIST.md`](PLAY_STORE_CHECKLIST.md) — Google Play policy compliance pack, Data Safety answers, Notification Access declarations, store copy, and release steps.
 - [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) — Ready-to-host privacy policy matching code behavior.
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. For a bug report, include your Android version, the app that sent the notification, and what NotiGlass did versus what you expected — please do not paste real OTP codes or private message contents. Before opening a pull request, run the unit tests and lint from [Build, Test & Verification](#build-test--verification) and keep the zero-internet-permission rule intact.
+
+## Releases & changelog
+
+Ready-to-install APKs and the changes in each version are published on the [Releases](../../releases) page.
 
 ---
 
